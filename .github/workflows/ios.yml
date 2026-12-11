@@ -80,6 +80,7 @@ jobs:
                       sys.exit()
           sys.exit("Uygun iPhone simülatörü bulunamadı")
           ')
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
 
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
@@ -92,6 +93,17 @@ jobs:
           # Uygulama çöktüyse süreç listede bir PID ile görünmez.
           xcrun simctl spawn "$UDID" launchctl list \
             | grep -E "^[0-9]+[[:space:]].*UIKitApplication:$BUNDLE_ID"
+
+      # Masaüstü testlerindeki akışların aynısı, gerçek iOS motoru ve yazı
+      # tipleriyle. Her önemli ekranın görüntüsü simulator/akis altına yazılır.
+      - name: Ekran akışlarını simülatörde çalıştır
+        shell: bash
+        run: |
+          mkdir -p simulator/akis
+          flutter drive \
+            --driver=test_driver/integration_test.dart \
+            --target=integration_test/app_flow_test.dart \
+            -d "$SIMULATOR_UDID" 2>&1 | tee simulator/akis.log
 
       - name: Ekran görüntüsü ve günlüğü sakla
         if: always()

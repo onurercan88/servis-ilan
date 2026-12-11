@@ -11,6 +11,9 @@ final testNow = DateTime(2026, 12, 11, 12);
 
 const iPhone = Size(390, 844);
 
+/// Simülatör ya da cihazda ekran görüntüsü alır; masaüstü testlerinde boş geçer.
+Future<void> Function(String name) snapshot = (_) async {};
+
 class FakeContactLauncher implements ContactLauncher {
   final opened = <String>[];
 
@@ -41,9 +44,15 @@ Future<FakeContactLauncher> pumpApp(
   MemoryStore? store,
   Size size = iPhone,
 }) async {
-  tester.view.physicalSize = size * 3;
-  tester.view.devicePixelRatio = 3;
-  addTearDown(tester.view.reset);
+  if (tester.binding is LiveTestWidgetsFlutterBinding) {
+    // Cihazda gerçek ekran boyutu kullanılır. Ekran klavyesi akışı bozmasın
+    // diye metin girişi masaüstündeki gibi taklit edilir.
+    tester.testTextInput.register();
+  } else {
+    tester.view.physicalSize = size * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+  }
 
   final launcher = FakeContactLauncher();
   await tester.pumpWidget(
@@ -60,6 +69,23 @@ Future<FakeContactLauncher> pumpApp(
 
 /// Görünür hale getirip dokunur ve animasyonları bitirir.
 Future<void> tapOn(WidgetTester tester, Finder finder) async {
+  // Alttaki bildirim düğmeyi örtebilir; gerçek zamanlı çalışmada (simülatör)
+  // süresi henüz dolmamış olur.
+  final messenger = find.byType(ScaffoldMessenger);
+  if (messenger.evaluate().isNotEmpty) {
+    tester
+        .state<ScaffoldMessengerState>(messenger.first)
+        .removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+  }
+  // Tembel listede ekran dışındaki öğe henüz oluşturulmamış olabilir.
+  for (var i = 0; i < 10 && finder.evaluate().isEmpty; i++) {
+    await tester.drag(
+      find.byType(Scrollable).hitTestable().first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+  }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);

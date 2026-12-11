@@ -11,7 +11,9 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | `flutter analyze` | Sorun yok |
 | `flutter test` | 27 test geçti |
 | Web derlemesi ve tarayıcıda göz kontrolü | Yapıldı (başlıca ekranlar) |
-| **iOS derlemesi / simülatör** | **Henüz doğrulanmadı.** Geliştirme Windows'ta yapıldı. [GitHub Actions iş akışı](#ios-doğrulaması-github-actions) hazır, ancak çalıştırılmadı. |
+| iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026) |
+| iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi |
+| iOS'ta ekran akışları | Simülatörde tek tek denenmedi |
 | Android derlemesi | Doğrulanmadı (bu makinede Android SDK yok) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
@@ -42,29 +44,14 @@ Mac yoksa `.github/workflows/ios.yml` iş akışı derlemeyi GitHub'ın macOS ma
 1. Linux makinesinde `flutter analyze` ve `flutter test`
 2. macOS 26 makinesinde gerçek cihaz için imzasız derleme
 3. Simülatör için derleme, uygulamayı açma ve 30 saniye sonra hâlâ çalıştığını denetleme
-4. Açılış ekran görüntüsü ve uygulama günlüğü `simulator` adlı çıktı (artifact) olarak saklanır
+4. `test/widget_test.dart` içindeki ekran akışlarının aynısı simülatörde çalıştırılır (`integration_test/`) ve her önemli ekranın görüntüsü alınır
+5. Görüntüler ve günlükler `simulator` adlı çıktı (artifact) olarak saklanır
 
-Ekran akışları simülatörde tek tek denenmez; yalnızca uygulamanın derlendiği ve açıldığı doğrulanır. İmzalama sertifikası gerekmez, App Store'a bir şey gönderilmez.
+Simülatörde klavye taklit edilir; ekran klavyesinin davranışı, telefon araması, WhatsApp ve fotoğraf seçme gerçek cihazda denenmelidir. İmzalama sertifikası gerekmez, App Store'a bir şey gönderilmez.
 
-Çalışması için projenin bir GitHub deposunda olması gerekir. `main` dalına gönderimde, çekme isteklerinde ya da Actions sekmesinden elle (Run workflow) başlar.
+İş akışı `main` dalına gönderimde, çekme isteklerinde ya da GitHub'daki Actions sekmesinden elle (Run workflow) başlar. Yalnızca `.md` dosyalarını değiştiren gönderimler onu başlatmaz.
 
-```powershell
-git init -b main
-```
-
-```powershell
-git add -A
-```
-
-```powershell
-git commit -m "Servis İlan MVP"
-```
-
-```powershell
-gh repo create servis-ilan --private --source . --push
-```
-
-**Maliyet:** [GitHub'ın faturalama sayfasına](https://docs.github.com/en/billing/concepts/product-billing/github-actions) göre (Aralık 2026) ücretsiz planda özel depolar için ayda 12 ABD doları kullanım dahildir, macOS dakikası 0,062 dolardır. Bir çalıştırmanın kabaca 1 dolar tutacağını tahmin ediyorum; gerçek süre ilk çalıştırmadan sonra görülür.
+**Maliyet:** [GitHub'ın faturalama sayfasına](https://docs.github.com/en/billing/concepts/product-billing/github-actions) göre (Aralık 2026) ücretsiz planda özel depolar için ayda 12 ABD doları kullanım dahildir, macOS dakikası 0,062 dolardır. İlk çalıştırmada macOS işi yaklaşık 6,5 dakika sürdü; bu tarifeyle yaklaşık 0,45 dolar eder.
 
 ### Android
 
@@ -206,7 +193,7 @@ Mock ↔ API seçimi yalnızca `lib/providers/repository_providers.dart` dosyas�
 
 ## Yayın öncesi yapılacaklar
 
-- [ ] iOS'ta derleyip simülatörde ve gerçek cihazda tüm akışları deneme
+- [ ] iOS simülatöründe ve gerçek cihazda tüm akışları deneme
 - [ ] Android'de derleme ve deneme
 - [ ] KVKK aydınlatma metni ve kullanım koşulları
 - [ ] Destek e-postası (`destek@example.com` yer tutucudur)
