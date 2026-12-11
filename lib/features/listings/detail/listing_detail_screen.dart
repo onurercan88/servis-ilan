@@ -149,7 +149,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
           child: FilledButton.icon(
             onPressed: active && preference.allowCall ? _call : null,
             icon: const Icon(Icons.call),
-            label: const Text('Ara'),
+            label: const ButtonLabel('Ara'),
           ),
         ),
         const SizedBox(width: 8),
@@ -163,7 +163,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                 ? () => _whatsApp(listing)
                 : null,
             icon: const Icon(Icons.chat_bubble_outline),
-            label: const Text('WhatsApp'),
+            label: const ButtonLabel('WhatsApp'),
           ),
         ),
         const SizedBox(width: 8),
@@ -171,11 +171,10 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
           tooltip: isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
           iconSize: 28,
           onPressed: _toggleFavorite,
-          isSelected: isFavorite,
-          icon: const Icon(Icons.favorite_border),
-          selectedIcon: Icon(
-            Icons.favorite,
-            color: Theme.of(context).colorScheme.error,
+          // isSelected verilmez: seçili biçimi düğmeyi siyaha boyuyor.
+          icon: Icon(
+            isFavorite ? Icons.favorite : Icons.favorite_border,
+            color: isFavorite ? Theme.of(context).colorScheme.error : null,
           ),
         ),
       ],
@@ -189,17 +188,14 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
         Expanded(
           child: OutlinedButton(
             onPressed: () => context.push('/listing/${listing.id}/edit'),
-            child: const Text('Düzenle'),
+            child: const ButtonLabel('Düzenle'),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: FilledButton(
             onPressed: () => renewListing(context, ref, listing),
-            child: Text(
-              active ? 'Süreyi uzat' : 'Yeniden yayınla',
-              textAlign: TextAlign.center,
-            ),
+            child: ButtonLabel(active ? 'Süreyi uzat' : 'Yeniden yayınla'),
           ),
         ),
       ],

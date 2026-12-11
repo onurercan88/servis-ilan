@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
+import '../../shared/widgets/common.dart';
 
 /// İlan türüne göre etiket–değer satırları (detay ve ön izleme ortak).
 class ListingInfo extends StatelessWidget {
@@ -112,30 +113,7 @@ class ListingInfo extends StatelessWidget {
                   MergeSemantics(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              value,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: _DetailRow(label: label, value: value),
                     ),
                   ),
                 ],
@@ -159,6 +137,43 @@ class ListingInfo extends StatelessWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = Text(
+      label,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final content = Text(
+      value,
+      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+    // Büyük yazıda dar sütun kelimeleri böler: alt alta dizilir.
+    if (isLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [name, content],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 2, child: name),
+        const SizedBox(width: 12),
+        Expanded(flex: 3, child: content),
       ],
     );
   }

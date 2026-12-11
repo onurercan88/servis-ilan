@@ -13,7 +13,7 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | Web derlemesi ve tarayıcıda göz kontrolü | Yapıldı (başlıca ekranlar) |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026) |
 | iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi |
-| iOS'ta ekran akışları | Simülatörde tek tek denenmedi |
+| iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026) |
 | Android derlemesi | Doğrulanmadı (bu makinede Android SDK yok) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
@@ -51,7 +51,7 @@ Simülatörde klavye taklit edilir; ekran klavyesinin davranışı, telefon aram
 
 İş akışı `main` dalına gönderimde, çekme isteklerinde ya da GitHub'daki Actions sekmesinden elle (Run workflow) başlar. Yalnızca `.md` dosyalarını değiştiren gönderimler onu başlatmaz.
 
-**Maliyet:** [GitHub'ın faturalama sayfasına](https://docs.github.com/en/billing/concepts/product-billing/github-actions) göre (Aralık 2026) ücretsiz planda özel depolar için ayda 12 ABD doları kullanım dahildir, macOS dakikası 0,062 dolardır. İlk çalıştırmada macOS işi yaklaşık 6,5 dakika sürdü; bu tarifeyle yaklaşık 0,45 dolar eder.
+**Maliyet:** [GitHub'ın faturalama sayfasına](https://docs.github.com/en/billing/concepts/product-billing/github-actions) göre (Aralık 2026) ücretsiz planda özel depolar için ayda 12 ABD doları kullanım dahildir, macOS dakikası 0,062 dolardır. Akış testleriyle birlikte macOS işi yaklaşık 8 dakika sürdü; bu tarifeyle çalıştırma başına yaklaşık 0,55 dolar eder.
 
 ### Android
 
@@ -193,7 +193,7 @@ Mock ↔ API seçimi yalnızca `lib/providers/repository_providers.dart` dosyas�
 
 ## Yayın öncesi yapılacaklar
 
-- [ ] iOS simülatöründe ve gerçek cihazda tüm akışları deneme
+- [ ] Gerçek iPhone'da deneme (ekran klavyesi, telefon araması, WhatsApp, fotoğraf seçme)
 - [ ] Android'de derleme ve deneme
 - [ ] KVKK aydınlatma metni ve kullanım koşulları
 - [ ] Destek e-postası (`destek@example.com` yer tutucudur)

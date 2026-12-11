@@ -21,6 +21,7 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
   final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
   var _busy = false;
+  var _submitted = false;
 
   static const _demoAccounts = [
     ('Firma', '500 000 00 01'),
@@ -35,7 +36,9 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy) return;
+    setState(() => _submitted = true);
+    if (!_form.currentState!.validate()) return;
     final phone = normalizePhone(_phone.text)!;
     setState(() => _busy = true);
     try {
@@ -56,6 +59,9 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
       body: SafeArea(
         child: Form(
           key: _form,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(

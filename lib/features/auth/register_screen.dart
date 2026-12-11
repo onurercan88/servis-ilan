@@ -27,6 +27,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   var _accepted = false;
   var _submitted = false;
   var _busy = false;
+  String? _problem;
 
   @override
   void dispose() {
@@ -36,17 +37,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _submit() async {
-    setState(() => _submitted = true);
     final fieldsValid = _form.currentState!.validate();
-    if (!fieldsValid || !_draft.selectionsValid || !_accepted) {
-      showMessage(
-        context,
-        _accepted
-            ? 'Lütfen eksik alanları tamamlayın.'
-            : 'Devam etmek için KVKK onayını işaretleyin.',
-      );
-      return;
-    }
+    final complete = fieldsValid && _draft.selectionsValid;
+    setState(() {
+      _submitted = true;
+      _problem = !complete
+          ? 'Lütfen eksik alanları tamamlayın.'
+          : !_accepted
+          ? 'Devam etmek için KVKK onayını işaretleyin.'
+          : null;
+    });
+    if (_problem != null) return;
     final phone = normalizePhone(_phone.text)!;
     final request = RegistrationRequest(
       role: widget.role,
@@ -93,6 +94,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Form(
             key: _form,
+            // İlk gönderimden sonra hata yazıları yazdıkça güncellenir.
+            autovalidateMode: _submitted
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
+            onChanged: () {
+              if (_problem != null) setState(() => _problem = null);
+            },
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -105,8 +113,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   controlAffinity: ListTileControlAffinity.leading,
                   isError: _submitted && !_accepted,
                   value: _accepted,
-                  onChanged: (value) =>
-                      setState(() => _accepted = value ?? false),
+                  side: checkboxSide(
+                    context,
+                    isError: _submitted && !_accepted,
+                  ),
+                  onChanged: (value) => setState(() {
+                    _accepted = value ?? false;
+                    _problem = null;
+                  }),
                   title: const Text(
                     'KVKK Aydınlatma Metni’ni ve Kullanım Koşulları’nı '
                     'okudum, kabul ediyorum.',
@@ -125,6 +139,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (_problem != null) FormProblem(_problem!),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: const Text('SMS Kodu Gönder'),

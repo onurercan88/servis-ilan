@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/data/turkey_locations.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/turkish.dart';
+import 'common.dart';
 
 /// Form bölüm başlığı.
 class FieldLabel extends StatelessWidget {
@@ -220,6 +221,7 @@ class _SelectionSheetState extends State<_SelectionSheet> {
                     );
                   }
                   return CheckboxListTile.adaptive(
+                    side: checkboxSide(context),
                     title: Text(item),
                     value: _selected.contains(item),
                     onChanged: (checked) => setState(

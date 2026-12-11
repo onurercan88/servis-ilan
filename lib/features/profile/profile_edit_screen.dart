@@ -25,6 +25,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       : ProfileDraft.fromAccount(_account);
   var _submitted = false;
   var _busy = false;
+  String? _problem;
 
   @override
   void dispose() {
@@ -38,7 +39,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     setState(() => _submitted = true);
     final fieldsValid = _form.currentState!.validate();
     if (!fieldsValid || !draft.selectionsValid) {
-      showMessage(context, 'Lütfen eksik alanları tamamlayın.');
+      setState(() => _problem = 'Lütfen eksik alanları tamamlayın.');
       return;
     }
     final updated = Account(
@@ -98,6 +99,12 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                 child: Form(
                   key: _form,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  onChanged: () {
+                    if (_problem != null) setState(() => _problem = null);
+                  },
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -110,6 +117,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                             'Numara değişikliği için destekle iletişime geçin.',
                       ),
                       const SizedBox(height: 16),
+                      if (_problem != null) FormProblem(_problem!),
                       FilledButton(
                         onPressed: _busy ? null : _save,
                         child: const Text('Kaydet'),

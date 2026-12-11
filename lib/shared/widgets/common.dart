@@ -343,3 +343,46 @@ class _SheetLoginPrompt extends StatelessWidget {
     ),
   );
 }
+
+/// Büyük yazı boyutunda düğme yazısı kelime ortasından bölünmesin: tek satırda
+/// kalır, sığmazsa sığacağı kadar küçülür.
+class ButtonLabel extends StatelessWidget {
+  const ButtonLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1));
+}
+
+/// Gönderimi engelleyen sorunu düğmenin hemen üstünde gösterir. Alttan çıkan
+/// bildirim düğmeyi kapattığı için kullanılmaz.
+class FormProblem extends StatelessWidget {
+  const FormProblem(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+  );
+}
+
+/// iOS onay kutusunun varsayılan çerçevesi çok soluk; onay alanları görünsün.
+BorderSide checkboxSide(BuildContext context, {bool isError = false}) {
+  final scheme = Theme.of(context).colorScheme;
+  return BorderSide(color: isError ? scheme.error : scheme.outline, width: 1.5);
+}
+
+/// Yan yana yerleşimlerin alt alta dizilmesi gereken yazı boyutu.
+bool isLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(1) > 1.3;

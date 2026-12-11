@@ -36,10 +36,14 @@ class ProfileScreen extends ConsumerWidget {
         ListTile(
           leading: Icon(icon),
           title: Text(title),
+          // Büyük yazıda sağdaki bilgi başlığı sıkıştırıp kelimeyi bölmesin.
+          subtitle: trailing != null && isLargeText(context)
+              ? Text(trailing)
+              : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (trailing != null) Text(trailing),
+              if (trailing != null && !isLargeText(context)) Text(trailing),
               const Icon(Icons.chevron_right),
             ],
           ),

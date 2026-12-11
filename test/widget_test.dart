@@ -91,6 +91,10 @@ void main() {
     await _choose(tester, _field('İl'), 'Ankara');
     await _choose(tester, _field('İlçe'), 'Çankaya');
     await tester.enterText(_input('Cep telefonu'), '0501 111 22 33');
+    // Doldurulan alanlarda eski hata yazıları kalmaz.
+    await tester.pumpAndSettle();
+    expect(find.text('Bu alan zorunlu'), findsNothing);
+    expect(find.text('Ad ve soyad girin'), findsNothing);
     await tapOn(tester, find.byType(Checkbox));
     await snapshot('uyelik-formu-dolu');
     await tapOn(tester, find.text('SMS Kodu Gönder'));

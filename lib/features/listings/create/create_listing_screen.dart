@@ -227,6 +227,9 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
     child: Form(
       key: _form,
+      autovalidateMode: _problem != null
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
       child: ListingFormFields(key: ValueKey(_draft.type), draft: _draft),
     ),
   );
@@ -270,12 +273,14 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
                 ),
                 CheckboxListTile.adaptive(
                   controlAffinity: ListTileControlAffinity.leading,
+                  side: checkboxSide(context),
                   title: const Text('Telefonla aranmayı onaylıyorum'),
                   value: _draft.allowCall,
                   onChanged: (v) => setState(() => _draft.allowCall = v!),
                 ),
                 CheckboxListTile.adaptive(
                   controlAffinity: ListTileControlAffinity.leading,
+                  side: checkboxSide(context),
                   title: const Text('WhatsApp’tan yazılmasını onaylıyorum'),
                   value: _draft.allowWhatsApp,
                   onChanged: (v) => setState(() => _draft.allowWhatsApp = v!),
@@ -305,27 +310,14 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_problem != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _problem!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              ),
+            if (_problem != null) FormProblem(_problem!),
             Row(
               children: [
                 if (_step > _firstStep) ...[
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _busy ? null : () => _goTo(_step - 1),
-                      child: Text(isPreview ? 'Düzenle' : 'Geri'),
+                      child: ButtonLabel(isPreview ? 'Düzenle' : 'Geri'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -338,7 +330,7 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
                         : isPreview
                         ? _publish
                         : _continue,
-                    child: Text(
+                    child: ButtonLabel(
                       !isPreview
                           ? 'Devam'
                           : _editing
