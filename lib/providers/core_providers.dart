@@ -26,10 +26,23 @@ final tokenStorageProvider = Provider<TokenStorage>(
   (ref) => SecureTokenStorage(),
 );
 
+/// Sunucu oturum anahtarını reddettikçe artar; oturum buna bakıp kapanır.
+class SessionExpiry extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void expire() => state++;
+}
+
+final sessionExpiryProvider = NotifierProvider<SessionExpiry, int>(
+  SessionExpiry.new,
+);
+
 final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(
     baseUrl: ref.watch(appConfigProvider).apiBaseUrl,
     tokens: ref.watch(tokenStorageProvider),
+    onUnauthorized: () => ref.read(sessionExpiryProvider.notifier).expire(),
   ),
 );
 

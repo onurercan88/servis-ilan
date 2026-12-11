@@ -206,7 +206,7 @@ void main() {
     await tapOn(tester, find.byTooltip('Filtrele'));
     await tapOn(tester, find.widgetWithText(ChoiceChip, 'Araç aranıyor'));
     await _choose(tester, _field('İl'), 'İstanbul');
-    await _choose(tester, _field('İlçe'), 'Ataşehir');
+    await _choose(tester, _field('İlçeler'), 'Ataşehir', multiple: true);
     await tapOn(tester, find.widgetWithText(ChoiceChip, 'Minibüs'));
     await snapshot('filtreler');
     await tapOn(tester, find.text('1 ilanı göster'));

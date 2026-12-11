@@ -37,7 +37,7 @@ class SearchFilter {
     this.query = '',
     this.type,
     this.province,
-    this.district,
+    this.districts = const [],
     this.vehicleType,
     this.capacity,
     this.timeBand,
@@ -50,7 +50,9 @@ class SearchFilter {
   final String query;
   final ListingType? type;
   final String? province;
-  final String? district;
+
+  /// Boşsa ilin tamamı aranır; birden fazlaysa herhangi biri yeterlidir.
+  final List<String> districts;
   final VehicleType? vehicleType;
   final CapacityRange? capacity;
   final TimeBand? timeBand;
@@ -63,7 +65,7 @@ class SearchFilter {
   int get activeCount => [
     type != null,
     province != null,
-    district != null,
+    districts.isNotEmpty,
     vehicleType != null,
     capacity != null,
     timeBand != null,
@@ -72,13 +74,14 @@ class SearchFilter {
     salaryMin != null || salaryMax != null,
   ].where((active) => active).length;
 
-  /// Verilmeyen alanlar korunur; bir alanı temizlemek için `() => null`.
-  /// İl değişince, ayrıca ilçe verilmediyse ilçe sıfırlanır.
+  /// Verilmeyen alanlar korunur; bir alanı temizlemek için `() => null`,
+  /// ilçeleri temizlemek için boş liste.
+  /// İl değişince, ayrıca ilçe verilmediyse ilçeler sıfırlanır.
   SearchFilter copyWith({
     String? query,
     ListingType? Function()? type,
     String? Function()? province,
-    String? Function()? district,
+    List<String>? districts,
     VehicleType? Function()? vehicleType,
     CapacityRange? Function()? capacity,
     TimeBand? Function()? timeBand,
@@ -92,11 +95,9 @@ class SearchFilter {
       query: query ?? this.query,
       type: type != null ? type() : this.type,
       province: nextProvince,
-      district: district != null
-          ? district()
-          : nextProvince == this.province
-          ? this.district
-          : null,
+      districts:
+          districts ??
+          (nextProvince == this.province ? this.districts : const []),
       vehicleType: vehicleType != null ? vehicleType() : this.vehicleType,
       capacity: capacity != null ? capacity() : this.capacity,
       timeBand: timeBand != null ? timeBand() : this.timeBand,
@@ -112,7 +113,8 @@ class SearchFilter {
     if (query.trim().isNotEmpty) 'q': query.trim(),
     if (type != null) 'type': type!.name,
     'province': ?province,
-    'district': ?district,
+    // Her ilçe ayrı parametre olarak gider: district=a&district=b
+    if (districts.isNotEmpty) 'district': districts,
     if (vehicleType != null) 'vehicleType': vehicleType!.name,
     if (capacity != null) ...{
       'capacityMin': capacity!.min,
@@ -134,9 +136,9 @@ class SearchFilter {
       final inArea = areas.any(
         (a) =>
             a.province == province &&
-            (district == null ||
+            (districts.isEmpty ||
                 a.districts.isEmpty ||
-                a.districts.contains(district)),
+                a.districts.any(districts.contains)),
       );
       if (!inArea) return false;
     }

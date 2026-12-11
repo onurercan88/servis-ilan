@@ -88,45 +88,53 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final draft = _draft;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profil Bilgilerim')),
-      body: draft == null
-          ? const SizedBox()
-          : SafeArea(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                child: Form(
-                  key: _form,
-                  autovalidateMode: _submitted
-                      ? AutovalidateMode.onUserInteraction
-                      : AutovalidateMode.disabled,
-                  onChanged: () {
-                    if (_problem != null) setState(() => _problem = null);
-                  },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ProfileFields(draft: draft, showErrors: _submitted),
-                      const SizedBox(height: 16),
-                      InfoBanner(
-                        icon: Icons.phone_iphone,
-                        text:
-                            'Telefon: ${formatPhone(_account!.user.phone)}. '
-                            'Numara değişikliği için destekle iletişime geçin.',
-                      ),
-                      const SizedBox(height: 16),
-                      if (_problem != null) FormProblem(_problem!),
-                      FilledButton(
-                        onPressed: _busy ? null : _save,
-                        child: const Text('Kaydet'),
-                      ),
-                    ],
+    return PopScope(
+      // Kaydederken geri dönülmesin: geç gelen yanıt başka sayfayı kapatmasın.
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Profil Bilgilerim')),
+        body: draft == null
+            ? const SizedBox()
+            : SafeArea(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  child: Form(
+                    key: _form,
+                    autovalidateMode: _submitted
+                        ? AutovalidateMode.onUserInteraction
+                        : AutovalidateMode.disabled,
+                    onChanged: () {
+                      if (_problem != null) setState(() => _problem = null);
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ProfileFields(draft: draft, showErrors: _submitted),
+                        const SizedBox(height: 16),
+                        InfoBanner(
+                          icon: Icons.phone_iphone,
+                          text:
+                              'Telefon: ${formatPhone(_account!.user.phone)}. '
+                              'Numara değişikliği için destekle iletişime '
+                              'geçin.',
+                        ),
+                        const SizedBox(height: 16),
+                        if (_problem != null) FormProblem(_problem!),
+                        ValueListenableBuilder(
+                          valueListenable: draft.uploading,
+                          builder: (context, uploading, _) => FilledButton(
+                            onPressed: _busy || uploading ? null : _save,
+                            child: const Text('Kaydet'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+      ),
     );
   }
 }

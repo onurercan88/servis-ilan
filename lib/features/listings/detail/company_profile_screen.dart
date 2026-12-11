@@ -13,10 +13,16 @@ class CompanyProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    void retry() {
+      ref.invalidate(companyProvider(companyId));
+      ref.invalidate(companyListingsProvider(companyId));
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Firma Profili')),
       body: AsyncView(
         value: ref.watch(companyProvider(companyId)),
+        onRetry: retry,
         builder: (company) {
           if (company == null) {
             return const EmptyState(
@@ -51,6 +57,7 @@ class CompanyProfileScreen extends ConsumerWidget {
               const SectionHeader('Yayındaki ilanlar'),
               AsyncView(
                 value: ref.watch(companyListingsProvider(companyId)),
+                onRetry: retry,
                 builder: (listings) => listings.isEmpty
                     ? const Text('Yayında ilanı yok.')
                     : ListingColumn(listings),

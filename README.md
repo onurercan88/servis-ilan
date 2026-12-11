@@ -9,13 +9,15 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | Kontrol | Sonuç |
 | --- | --- |
 | `flutter analyze` | Sorun yok |
-| `flutter test` | 27 test geçti |
+| `flutter test` | 85 test geçti |
 | Web derlemesi ve tarayıcıda göz kontrolü | Yapıldı (başlıca ekranlar) |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026) |
 | iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi |
 | iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026) |
 | Android derlemesi | Doğrulanmadı (bu makinede Android SDK yok) |
 | Gerçek cihaz, gerçek API | Denenmedi |
+
+Web ve iOS satırları son hata düzeltmelerinden önceki koda aittir; düzeltmelerden sonra yeniden çalıştırılmadı.
 
 ## Çalıştırma
 
@@ -96,7 +98,7 @@ Giriş ekranındaki demo düğmeleri numarayı doldurur. Yeni bir numarayla üye
 - Karşılama, üç büyük kartla rol seçimi, telefon + SMS kodu ile üyelik ve giriş
 - Ana sayfa: seçili il, bildirimler, arama, 6 kategori, yeni / bölgedeki / öne çıkan ilanlar
 - Üç adımlı ilan verme (tip → ayrıntılar → ön izleme), ile göre çoklu ilçe seçimi
-- Arama ve birbirini bozmayan filtreler
+- Arama ve birbirini bozmayan filtreler; birden fazla ilçe birlikte aranabilir
 - İlan detayı: Ara, WhatsApp, favori, şikâyet; firma profili
 - Hesabım: profil, ilanlarım (düzenle, yayından kaldır, yeniden yayınla, uzat, sil), favoriler, bildirimler, ayarlar, yardım
 - Açık / koyu tema ve sistem yazı boyutu desteği
@@ -112,7 +114,7 @@ Giriş ekranındaki demo düğmeleri numarayı doldurur. Yeni bir numarayla üye
 | `go_router` | Yönlendirme, alt sekmeler, oturum yönlendirmesi |
 | `dio` | HTTP istemcisi |
 | `shared_preferences` | Ayarlar ve mock veritabanı |
-| `flutter_secure_storage` | Oturum anahtarı (iOS Keychain / Android Keystore) |
+| `flutter_secure_storage` | Oturum anahtarı ve hesabın son kopyası (iOS Keychain / Android Keystore) |
 | `url_launcher` | Telefon, WhatsApp ve e-posta açma |
 | `image_picker` | Logo ve fotoğraf seçme |
 | `flutter_test`, `flutter_lints` (geliştirme) | Test ve kod denetimi |
@@ -135,7 +137,7 @@ lib/
 test/            veri, API ve ekran akışı testleri
 ```
 
-Ekranlar veriye yalnızca `providers/` üzerinden ulaşır; mock mu API mi olduğunu bilmez.
+Ekranlar veriye yalnızca `providers/` üzerinden ulaşır; veri akışı mock ve API modunda aynıdır (ekranlar moda yalnızca demo düğmeleri ve deneme modu notu için bakar).
 
 ## Modeller
 
@@ -155,11 +157,13 @@ Hedef mimari: **mobil uygulama → ASP.NET Core Web API → PostgreSQL** (OVHClo
 C:\src\flutter\bin\flutter.bat run --dart-define=USE_API=true --dart-define=API_BASE_URL=https://api.ornek.com
 ```
 
-Mock ↔ API seçimi yalnızca `lib/providers/repository_providers.dart` dosyasında yapılır. API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla sınandı, gerçek sunucuyla denenmedi):
+Veri kaynağı `lib/providers/repository_providers.dart` dosyasında seçilir. API modunda ayrıca açılışta oturum `GET /api/users/me` ile geri yüklenir; uygulama arka plandan dönünce veriler yeniden istenir; ilan detayı, firma profili ve favoriler ekran kapanınca bellekte tutulmaz. Ana sayfa, arama, ilanlarım, favoriler ve bildirimler aşağı çekilerek yenilenir. Yenileme başarısız olursa ekrandaki veri kalır; arama filtresi, il ya da hesap değiştiyse eski veri yerine hata gösterilir.
+
+API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla sınandı, gerçek sunucuyla denenmedi):
 
 | Alan | Uç noktalar |
 | --- | --- |
-| Kimlik | `POST /api/auth/otp` `{phone}` · `POST /api/auth/login` `{phone, code}` → `{token, account}` · `POST /api/auth/register` (kayıt bilgileri + `code`) |
+| Kimlik | `POST /api/auth/otp` `{phone}` · `POST /api/auth/login` `{phone, code}` → `{token, account}` · `POST /api/auth/register` (kayıt bilgileri + `code`) → `{token, account}` |
 | Kullanıcı | `GET` / `PUT` / `DELETE /api/users/me` |
 | Firma | `GET /api/companies/{id}` · `GET /api/companies/{id}/listings` |
 | İlan | `GET /api/listings` (`province`, `featured`, `limit`) · `GET /api/listings/mine` · `GET /api/listings/{id}` · `POST /api/listings` · `PUT` / `DELETE /api/listings/{id}` |
@@ -170,31 +174,87 @@ Mock ↔ API seçimi yalnızca `lib/providers/repository_providers.dart` dosyas�
 | Dosya | `POST /api/files` (multipart, alan adı `file`) → `{url}` |
 
 - Oturum açıldıktan sonraki istekler `Authorization: Bearer <token>` başlığı taşır.
-- Hatalar `{code, message}` biçiminde döner. Kayıtsız numarayla girişte `404` ve `code: "not_found"` beklenir.
+- Hata yanıtları, doğrulama (400) ve sunucu (500) hataları dahil, `{ "code": "...", "message": "..." }` gövdesi döndürür; `message` Türkçe ve kullanıcıya gösterilebilir olmalıdır. `message` yoksa uygulama durum koduna göre kendi metnini gösterir.
+- Kayıtsız numarayla girişte `404` ve `code: "not_found"`, hatalı SMS kodunda `400` ve `code: "invalid_otp"` beklenir.
+- `/api/auth/` dışındaki anahtarlı bir istek `401` alırsa uygulama anahtarı siler ve oturumu kapatır.
+- Açılışta `GET /api/users/me` `401`, `403` (`code: "forbidden"`) ya da `404` (`code: "not_found"`) dönerse anahtar silinir (silinen ya da engellenen hesap). Sunucuya ulaşılamazsa ya da başka bir hata dönerse oturum son bilinen hesapla sürer. Dönen JSON nesnesi hesap olarak okunamazsa anahtar silinir.
+- `POST /api/listings`, `PUT /api/listings/{id}`, `unpublish`, `renew` ve `PUT /api/users/me` güncel nesnenin tamamını döndürür (`204 No Content` değil).
+- Aramada `district` yinelenebilir (`district=a&district=b`; ASP.NET Core'da `string[] district`). Seçilen ilçelerden birini kapsayan ya da ilçe listesi boş olan (ilin tamamı) ilan eşleşir.
 - Anlık (push) bildirim henüz yoktur; uygulama içi bildirim listesi hazırdır.
+
+### Veri biçimi
+
+- Kimlikler metindir (`"l-1"`; sayı değil).
+- Enum değerleri camelCase metin olarak gider ve döner (`"driver"`, `"vehicleWanted"`, `"published"`): `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Sayı ya da PascalCase kabul edilmez; uygulama tanımadığı değerde hata verir.
+- Ücretler tam sayı TL'dir. Telefon ülke kodu olmadan 10 hanedir (`5000000001`).
+- `startTime` / `endTime` `HH:mm` biçimindedir. Zaman damgaları UTC ISO-8601'dir (`2026-12-11T09:00:00Z`). `details.startDate` yalnızca tarihtir (`yyyy-MM-dd`; sunucuda `DateOnly`).
+- Her ilan yanıtında `contact: { allowCall, allowWhatsApp }` bulunur.
+- `GET /api/listings/{id}/contact` yanıtı `{ "phone": "5000000001", "allowCall": true, "allowWhatsApp": false }` biçimindedir. Onaylar güncel olmalıdır: uygulama aramadan ya da WhatsApp'ı açmadan önce bunlara bakar.
+
+Örnek ilan yanıtı:
+
+```json
+{
+  "id": "l-1",
+  "ownerId": "u-company",
+  "ownerName": "Örnek Turizm",
+  "companyId": "c-u-company",
+  "ownerImageUrl": null,
+  "status": "published",
+  "isFeatured": false,
+  "createdAt": "2026-12-11T09:00:00Z",
+  "publishedAt": "2026-12-11T09:00:00Z",
+  "expiresAt": "2026-12-25T09:00:00Z",
+  "title": "Minibüs aranıyor: Ataşehir – Sarıyer",
+  "area": { "province": "İstanbul", "districts": ["Ataşehir"] },
+  "destination": { "province": "İstanbul", "districts": ["Sarıyer"] },
+  "routeNote": "",
+  "workDays": ["monday", "tuesday"],
+  "startTime": "07:00",
+  "endTime": "09:00",
+  "salary": { "min": 45000, "max": null },
+  "description": "",
+  "contact": { "allowCall": true, "allowWhatsApp": true },
+  "details": {
+    "type": "vehicleWanted",
+    "vehicleType": "minibus",
+    "passengerCapacity": 16,
+    "startDate": "2026-12-15"
+  }
+}
+```
 
 ### Sunucuda zorunlu kurallar
 
 İstemci kontrolleri güvenlik sağlamaz. API şunları kendisi uygulamalıdır:
 
 - İlanı yalnızca sahibi değiştirebilir, kaldırabilir, silebilir; kullanıcı yalnızca rolüne uygun ilan tipini açabilir.
-- Telefon numarası ilan listelerinde dönmez; yalnızca `/contact` ucundan, sahibin izni varsa verilir. Bu uca hız sınırı koyun.
+- Telefon numarası ilan listelerinde dönmez; yalnızca `/contact` ucundan, sahibin izni varsa verilir. Bu uca hız sınırı koyun. Yalnızca WhatsApp onayı olan ilanda uygulama numarayı ekranda göstermez, ama WhatsApp'ı açabilmek için `/contact` numarayı yine döndürür; bu gizleme yalnızca arayüzdedir.
 - Bireysel ilan sahibinin soyadı kısaltılarak dönülür.
 - SMS kodunda süre, deneme ve gönderim sınırı uygulanır.
-- İlan metinlerindeki telefon numaraları sunucuda da reddedilir.
-- Yüklenen dosyaların türü ve boyutu denetlenir.
+- İlan metinlerindeki ve ad alanlarındaki (firma adı, ad soyad, yetkili adı) telefon numaraları sunucuda da reddedilir. Uygulamadaki denetim yaygın yazımları yakalar, her gizleme yolunu değil.
+- Yüklenen dosyaların türü (JPEG, PNG) ve boyutu denetlenir. Üst veriler (EXIF/GPS, XMP, yorum) sunucuda da silinir; yalnızca yön bilgisi korunur.
+- Fotoğraf, seçildiği anda (form gönderilmeden önce) `POST /api/files` ile yüklenir. Üyelik sırasında henüz oturum olmadığı için bu istek anahtarsız gelir. Sunucu ya bu ucu kimlik doğrulamasıyla korumalı (o zaman uygulama üyelik fotoğrafını kayıttan sonra yükleyecek şekilde değiştirilmeli) ya da anahtarsız yüklemeyi hız sınırıyla kabul etmeli. İki durumda da hiçbir kayda bağlanmayan dosyalar temizlenmelidir.
+- Ad, firma adı ya da görsel değişince (görsel kaldırılınca da) sahibin ilanlarındaki `ownerName` ve `ownerImageUrl` güncellenir.
+- `GET /api/favorites` süresi dolan ve yayından kaldırılan ilanları da doğru `status` ve `expiresAt` ile döndürür; uygulama bunları durum etiketiyle gösterir.
 
 ## Gizlilik ve KVKK
 
-- İletişim izinleri (telefonla arama, WhatsApp) ilan verirken varsayılan olarak **kapalıdır**.
-- İlan başlığına, güzergâha ve açıklamaya telefon numarası yazılamaz.
+- İletişim izinleri (telefonla arama, WhatsApp) ilan verirken varsayılan olarak **kapalıdır**. Numara ekrana yalnızca arama onayı varsa yazılır.
+- İlan başlığına, güzergâha, açıklamaya ve ad alanlarına telefon numarası yazılamaz.
+- Seçilen fotoğraftaki konum (GPS) ve diğer üst veriler yüklemeden önce silinir; yalnızca JPEG ve PNG yüklenir.
+- API modunda oturum anahtarı ve hesabın son kopyası güvenli depoda tutulur; çıkışta, hesap silmede ve `401` yanıtında silinir. iOS Anahtar Zinciri uygulama silinince boşalmadığı için yeni kurulumun ilk açılışında da silinir.
 - Üyelikte aydınlatma metni onayı alınır; hesap uygulama içinden silinebilir.
 - `legal_screen.dart` içindeki metinler **taslaktır**; yayın öncesi bir hukukçuya hazırlatılmalıdır.
 
 ## Yayın öncesi yapılacaklar
 
-- [ ] Gerçek iPhone'da deneme (ekran klavyesi, telefon araması, WhatsApp, fotoğraf seçme)
+- [ ] Gerçek iPhone'da deneme (ekran klavyesi, telefon araması, WhatsApp, fotoğraf seçme; HEIC çekilmiş bir fotoğraf dahil)
 - [ ] Android'de derleme ve deneme
+- [ ] Android yükleme anahtarı (upload keystore) ve release imzalaması (şu an release derlemesi debug anahtarıyla imzalanıyor)
+- [ ] iPad kararı: iOS hedefi şu an iPhone + iPad. Ya iPad'de de denenip mağaza görselleri hazırlanmalı ya da hedef yalnızca iPhone yapılmalı
+- [ ] Sunucuda çıkışta anahtarı iptal eden uç ve uygulamadan çağrılması; anahtarlara geçerlilik süresi
+- [ ] `POST /api/files` için kimlik doğrulama kararı ve sahipsiz dosya temizliği
 - [ ] KVKK aydınlatma metni ve kullanım koşulları
 - [ ] Destek e-postası (`destek@example.com` yer tutucudur)
 - [ ] Uygulama kimliği (iOS `com.servisilan.servisIlan`, Android `com.servisilan.servis_ilan`), uygulama simgesi ve açılış ekranı

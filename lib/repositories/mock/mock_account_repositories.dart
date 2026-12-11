@@ -112,7 +112,7 @@ class MockUserRepository implements UserRepository {
       if (listing.ownerId != updated.user.id) continue;
       db.listings[listing.id] = listing.copyWith(
         ownerName: updated.company?.name ?? updated.user.publicName,
-        ownerImageUrl: updated.imageUrl,
+        ownerImageUrl: () => updated.imageUrl,
       );
     }
     return updated;

@@ -39,8 +39,13 @@ final favoriteIdsProvider =
       FavoritesController.new,
     );
 
-final favoriteListingsProvider = FutureProvider<List<Listing>>((ref) async {
+final favoriteListingsProvider = FutureProvider.autoDispose<List<Listing>>((
+  ref,
+) async {
+  keepInMock(ref);
+  // Beklemeden önce: ekran bu arada kapanırsa `ref` kullanılamaz.
+  final repository = ref.watch(favoritesRepositoryProvider);
   final ids = await ref.watch(favoriteIdsProvider.future);
   if (ids.isEmpty) return const [];
-  return ref.watch(favoritesRepositoryProvider).favorites();
+  return repository.favorites();
 });

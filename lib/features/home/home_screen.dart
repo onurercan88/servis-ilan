@@ -40,12 +40,14 @@ class HomeScreen extends ConsumerWidget {
     required FutureProvider<List<Listing>> provider,
     required String emptyText,
     VoidCallback? onSeeAll,
+    String? dataKey,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SectionHeader(title, onSeeAll: onSeeAll),
       AsyncView(
         value: ref.watch(provider),
+        dataKey: dataKey,
         onRetry: () => ref.invalidate(provider),
         builder: (listings) => listings.isEmpty
             ? Padding(
@@ -65,10 +67,10 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       body: SafeArea(
-        child: RefreshIndicator.adaptive(
-          onRefresh: () async {
+        child: PullToRefresh(
+          onRefresh: () {
             ref.read(dataRevisionProvider.notifier).bump();
-            await ref.read(latestListingsProvider.future);
+            return ref.read(latestListingsProvider.future);
           },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -160,6 +162,7 @@ class HomeScreen extends ConsumerWidget {
                 ref,
                 title: 'Bulunduğun bölgedeki ilanlar',
                 provider: cityListingsProvider,
+                dataKey: city,
                 emptyText: '$city için henüz ilan yok.',
                 onSeeAll: () =>
                     _openSearch(context, ref, SearchFilter(province: city)),

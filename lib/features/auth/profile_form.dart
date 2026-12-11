@@ -54,6 +54,9 @@ class ProfileDraft {
   String? district;
   String? imageUrl;
 
+  /// Fotoğraf yüklenirken true: gönderme düğmeleri kapatılır.
+  final uploading = ValueNotifier(false);
+
   bool hasVehicle = false;
   VehicleType vehicleType = VehicleType.minibus;
   Set<LicenseClass> licenses = {};
@@ -105,6 +108,7 @@ class ProfileDraft {
     fullName.dispose();
     capacity.dispose();
     modelYear.dispose();
+    uploading.dispose();
   }
 }
 
@@ -126,15 +130,13 @@ class ProfileFields extends ConsumerStatefulWidget {
 }
 
 class _ProfileFieldsState extends ConsumerState<ProfileFields> {
-  var _uploading = false;
-
   ProfileDraft get draft => widget.draft;
 
   String? _selectionError(bool missing) =>
       widget.showErrors && missing ? 'Bu alan zorunlu' : null;
 
   Future<void> _pickPhoto() async {
-    setState(() => _uploading = true);
+    setState(() => draft.uploading.value = true);
     try {
       final photo = await ref.read(photoPickerProvider).pick();
       if (photo != null) {
@@ -151,7 +153,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
         );
       }
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (mounted) setState(() => draft.uploading.value = false);
     }
   }
 
@@ -171,9 +173,9 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
             spacing: 4,
             children: [
               TextButton.icon(
-                onPressed: _uploading ? null : _pickPhoto,
+                onPressed: draft.uploading.value ? null : _pickPhoto,
                 icon: const Icon(Icons.photo_library_outlined),
-                label: Text(_uploading ? 'Yükleniyor…' : label),
+                label: Text(draft.uploading.value ? 'Yükleniyor…' : label),
               ),
               if (draft.imageUrl != null)
                 TextButton(
@@ -196,7 +198,10 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
           textInputAction: TextInputAction.next,
           autofillHints: full ? const [AutofillHints.name] : null,
           decoration: InputDecoration(labelText: label),
-          validator: full ? validateFullName : validateRequired,
+          // Ad, ilanlarda herkese görünür.
+          validator: (value) =>
+              (full ? validateFullName(value) : validateRequired(value)) ??
+              validateNoPhone(value),
         ),
       );
 

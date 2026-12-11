@@ -39,7 +39,12 @@ bool _under(String path, List<String> roots) =>
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
-  ref.listen(sessionProvider, (_, _) => refresh.value++);
+  // Yalnızca yönlendirmeyi etkileyen alanlar. Her değişiklikte yenilemek,
+  // profil kaydından sonra üstteki sayfanın kapanmasını geri alıyordu.
+  ref.listen(
+    sessionProvider.select((s) => (s.isSignedIn, s.isGuest)),
+    (_, _) => refresh.value++,
+  );
 
   final rootKey = GlobalKey<NavigatorState>();
 
@@ -86,7 +91,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       page(
         '/register/:role',
         (state) => RegisterScreen(
-          role: enumByName(UserRole.values, state.pathParameters['role']),
+          role:
+              UserRole.values.asNameMap()[state.pathParameters['role']] ??
+              UserRole.company,
         ),
       ),
       GoRoute(
@@ -115,9 +122,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/my-listings', (state) {
         final filter = state.uri.queryParameters['filter'];
         return MyListingsScreen(
-          initialFilter: filter == null
-              ? null
-              : enumByName(ListingState.values, filter),
+          initialFilter: ListingState.values.asNameMap()[filter],
         );
       }),
       page('/favorites', (_) => const FavoritesScreen()),

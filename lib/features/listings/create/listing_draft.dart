@@ -47,6 +47,13 @@ class ListingDraft {
       case HostessSeekingDetails d:
         draft.experience = d.ownExperience;
     }
+    // Otomatik üretilmiş başlık boş bırakılır: bilgiler değişirse yenilensin.
+    if ((content.destination != null ||
+            listing.type != ListingType.vehicleWanted) &&
+        content.title ==
+            draft._defaultTitle(content.area, content.destination)) {
+      draft.title.clear();
+    }
     return draft;
   }
 
@@ -102,6 +109,32 @@ class ListingDraft {
       endMinute = hostess.endMinute;
     }
   }
+
+  /// Alanların o anki değeri; forma dokunulup dokunulmadığını anlamak için.
+  String get snapshot => [
+    title.text,
+    description.text,
+    route.text,
+    capacity.text,
+    modelYear.text,
+    salaryMin.text,
+    salaryMax.text,
+    province,
+    districts,
+    toProvince,
+    toDistricts,
+    days,
+    startMinute,
+    endMinute,
+    startDate,
+    vehicleType,
+    licenses,
+    src,
+    psychotechnic,
+    experience,
+    allowCall,
+    allowWhatsApp,
+  ].join('|');
 
   /// Aranan ehliyet tek seçimdir.
   LicenseClass get requiredLicense =>

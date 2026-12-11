@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
+import '../../providers/return_location_provider.dart';
 
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 40});
@@ -37,34 +38,79 @@ class AppLogo extends StatelessWidget {
 }
 
 /// Yükleniyor / hata / veri durumlarını tek yerde ele alır. Yenileme sırasında
-/// eski veri ekranda kalır.
-class AsyncView<T> extends StatelessWidget {
+/// ve yenileme başarısız olduğunda eski veri ekranda kalır.
+class AsyncView<T> extends StatefulWidget {
   const AsyncView({
     super.key,
     required this.value,
     required this.builder,
     this.onRetry,
+    this.dataKey,
   });
 
   final AsyncValue<T> value;
   final Widget Function(T data) builder;
   final VoidCallback? onRetry;
 
+  /// Veriyi belirleyen girdi (arama filtresi, il, kullanıcı). Değiştiyse eski
+  /// veri başka bir girdiye aittir: istek başarısız olunca hata gösterilir.
+  final Object? dataKey;
+
   @override
-  Widget build(BuildContext context) => value.when(
-    skipLoadingOnReload: true,
-    skipLoadingOnRefresh: true,
-    data: builder,
-    loading: () => const Padding(
-      padding: EdgeInsets.all(32),
-      child: Center(child: CircularProgressIndicator.adaptive()),
-    ),
-    error: (error, _) => EmptyState(
-      icon: Icons.cloud_off_outlined,
-      title: errorMessage(error),
-      actionLabel: onRetry == null ? null : 'Tekrar dene',
-      onAction: onRetry,
-    ),
+  State<AsyncView<T>> createState() => _AsyncViewState<T>();
+}
+
+class _AsyncViewState<T> extends State<AsyncView<T>> {
+  /// Son başarılı verinin [AsyncView.dataKey] değeri.
+  Object? _loadedKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.value;
+    if (value is AsyncData<T> && !value.isLoading) _loadedKey = widget.dataKey;
+    // Veri yokken yenilenen hata ekranı yükleniyor görünmezse dokunuşa geri
+    // bildirim olmaz.
+    return value.when(
+      skipLoadingOnReload: value.hasValue,
+      skipLoadingOnRefresh: value.hasValue,
+      skipError: _loadedKey == widget.dataKey,
+      data: widget.builder,
+      loading: () => const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator.adaptive()),
+      ),
+      error: (error, _) => EmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: errorMessage(error),
+        actionLabel: widget.onRetry == null ? null : 'Tekrar dene',
+        onAction: widget.onRetry,
+      ),
+    );
+  }
+}
+
+/// Aşağı çekince veriler yeniden istenir. İstek başarısız olursa eski veri
+/// ekranda kaldığı için hata ayrıca bildirilir.
+class PullToRefresh extends StatelessWidget {
+  const PullToRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+  });
+
+  final Future<Object?> Function() onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator.adaptive(
+    onRefresh: () async {
+      try {
+        await onRefresh();
+      } catch (error) {
+        if (context.mounted) showMessage(context, errorMessage(error));
+      }
+    },
+    child: child,
   );
 }
 
@@ -259,14 +305,22 @@ Future<bool> confirm(
   return result ?? false;
 }
 
+/// Giriş/üyelik ekranını açar; doğrulamadan sonra bu sayfaya dönülür.
+void _openAuth(BuildContext context, WidgetRef ref, String path) {
+  ref
+      .read(returnLocationProvider.notifier)
+      .remember(GoRouter.of(context).state.uri.toString());
+  context.push(path);
+}
+
 /// Üyelik gerektiren işlemlerde misafire gösterilir.
-class LoginPrompt extends StatelessWidget {
+class LoginPrompt extends ConsumerWidget {
   const LoginPrompt({super.key, required this.message});
 
   final String message;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
     padding: const EdgeInsets.all(24),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -281,12 +335,12 @@ class LoginPrompt extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         FilledButton(
-          onPressed: () => context.push('/login'),
+          onPressed: () => _openAuth(context, ref, '/login'),
           child: const Text('Giriş Yap'),
         ),
         const SizedBox(height: 10),
         OutlinedButton(
-          onPressed: () => context.push('/register'),
+          onPressed: () => _openAuth(context, ref, '/register'),
           child: const Text('Üye Ol'),
         ),
       ],
@@ -304,19 +358,19 @@ Future<void> showLoginSheet(BuildContext context, String message) =>
       ),
     );
 
-class _SheetLoginPrompt extends StatelessWidget {
+class _SheetLoginPrompt extends ConsumerWidget {
   const _SheetLoginPrompt({required this.message, required this.parent});
 
   final String message;
   final BuildContext parent;
 
-  void _go(BuildContext context, String path) {
+  void _go(BuildContext context, WidgetRef ref, String path) {
     Navigator.pop(context);
-    parent.push(path);
+    _openAuth(parent, ref, path);
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
+  Widget build(BuildContext context, WidgetRef ref) => SafeArea(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       child: Column(
@@ -330,12 +384,12 @@ class _SheetLoginPrompt extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           FilledButton(
-            onPressed: () => _go(context, '/login'),
+            onPressed: () => _go(context, ref, '/login'),
             child: const Text('Giriş Yap'),
           ),
           const SizedBox(height: 10),
           OutlinedButton(
-            onPressed: () => _go(context, '/register'),
+            onPressed: () => _go(context, ref, '/register'),
             child: const Text('Üye Ol'),
           ),
         ],

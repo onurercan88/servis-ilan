@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/listing_providers.dart';
+import '../../providers/session_provider.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/form_fields.dart';
 import '../../shared/widgets/listing_card.dart';
@@ -23,10 +24,17 @@ class MyListingsScreen extends ConsumerStatefulWidget {
 class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
   late ListingState? _filter = widget.initialFilter;
 
+  /// Yerel takvim günü; UTC kurulur ki yaz saati gün sayısını bozmasın.
+  static DateTime _day(DateTime date) {
+    final local = date.toLocal();
+    return DateTime.utc(local.year, local.month, local.day);
+  }
+
   String _status(Listing listing, DateTime now) {
     final state = listing.stateAt(now);
     if (state != ListingState.active) return state.label;
-    final days = listing.expiresAt.difference(now).inDays;
+    // Saat farkı değil takvim günü sayılır: yeni uzatılan ilan "14 gün" der.
+    final days = _day(listing.expiresAt).difference(_day(now)).inDays;
     return days < 1
         ? 'Yayında · bugün sona eriyor'
         : 'Yayında · $days gün kaldı';
@@ -105,28 +113,35 @@ class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
             ),
           ),
           Expanded(
-            child: AsyncView(
-              value: ref.watch(myListingsProvider),
-              onRetry: () => ref.invalidate(myListingsProvider),
-              builder: (all) {
-                final listings = all
-                    .where((l) => _filter == null || l.stateAt(now) == _filter)
-                    .toList();
-                if (listings.isEmpty) {
-                  return const SingleChildScrollView(
-                    child: EmptyState(
-                      icon: Icons.post_add,
-                      title: 'Bu bölümde ilanınız yok',
-                    ),
+            child: PullToRefresh(
+              onRefresh: () => ref.refresh(myListingsProvider.future),
+              child: AsyncView(
+                value: ref.watch(myListingsProvider),
+                dataKey: ref.watch(accountProvider)?.user.id,
+                onRetry: () => ref.invalidate(myListingsProvider),
+                builder: (all) {
+                  final listings = all
+                      .where(
+                        (l) => _filter == null || l.stateAt(now) == _filter,
+                      )
+                      .toList();
+                  if (listings.isEmpty) {
+                    return const SingleChildScrollView(
+                      physics: AlwaysScrollableScrollPhysics(),
+                      child: EmptyState(
+                        icon: Icons.post_add,
+                        title: 'Bu bölümde ilanınız yok',
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: listings.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, index) => _card(listings[index], now),
                   );
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: listings.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (_, index) => _card(listings[index], now),
-                );
-              },
+                },
+              ),
             ),
           ),
         ],

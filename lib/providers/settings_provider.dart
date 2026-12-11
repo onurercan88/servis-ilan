@@ -55,6 +55,14 @@ class AppSettings {
     notifyContact: notifyContact ?? this.notifyContact,
   );
 
+  /// [copyWith] null atayamadığı için ayrı: şehir seçimini kaldırır.
+  AppSettings withoutCity() => AppSettings(
+    themeMode: themeMode,
+    notifyNewListings: notifyNewListings,
+    notifyExpiry: notifyExpiry,
+    notifyContact: notifyContact,
+  );
+
   Map<String, dynamic> toJson() => {
     'themeMode': themeMode.name,
     'city': city,
@@ -77,6 +85,10 @@ class SettingsController extends Notifier<AppSettings> {
     await ref
         .read(keyValueStoreProvider)
         .write(AppSettings.storageKey, jsonEncode(settings.toJson()));
+  }
+
+  Future<void> clearCity() async {
+    if (state.city != null) await update(state.withoutCity());
   }
 }
 

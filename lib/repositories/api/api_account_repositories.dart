@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../core/errors/app_exception.dart';
@@ -9,6 +11,15 @@ import '../file_upload_repository.dart';
 import '../user_repository.dart';
 
 typedef _Json = Map<String, dynamic>;
+
+/// Sunucuya ulaşılamadığında açılışta kullanılacak kopyayı saklar.
+Future<void> _remember(ApiClient api, Account account) async {
+  try {
+    await api.tokens.writeAccount(jsonEncode(account.toJson()));
+  } catch (_) {
+    // Kopya yazılamasa da oturum açılır.
+  }
+}
 
 class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository(this.api);
@@ -22,8 +33,12 @@ class ApiAuthRepository implements AuthRepository {
   /// Yanıt: `{ "token": "...", "account": {...} }`
   Future<Account> _signIn(dynamic data) async {
     final json = data as _Json;
-    await api.tokens.write(json['token'] as String);
-    return Account.fromJson(json['account'] as _Json);
+    final token = json['token'] as String;
+    // Anahtar, hesap okunabildikten sonra saklanır.
+    final account = Account.fromJson(json['account'] as _Json);
+    await api.tokens.write(token);
+    await _remember(api, account);
+    return account;
   }
 
   @override
@@ -47,14 +62,45 @@ class ApiAuthRepository implements AuthRepository {
         ),
       );
 
+  /// Hiçbir hata açılışı engellemez. Anahtar yalnızca sunucu reddederse (401,
+  /// 403, 404) ya da hesap okunamazsa silinir; sunucuya ulaşılamazsa oturum son
+  /// bilinen hesapla sürer.
   @override
   Future<Account?> currentAccount() async {
-    if (await api.tokens.read() == null) return null;
     try {
-      return Account.fromJson(await api.get('/api/users/me') as _Json);
-    } on AppException {
+      if (await api.tokens.read() == null) return null;
+      final Object? data;
+      try {
+        data = await api.get('/api/users/me');
+      } on AppException catch (error) {
+        // Hesap silinmiş ya da engellenmiş (401'i istemci zaten siler).
+        if (error.code == 'forbidden' || error.code == 'not_found') {
+          await api.tokens.clear();
+          return null;
+        }
+        return await _savedAccount();
+      }
+      // Gövde nesne değilse (ör. kablosuz ağın giriş sayfası) yanıt sunucudan
+      // gelmemiştir.
+      if (data is! _Json) return await _savedAccount();
+      final Account account;
+      try {
+        account = Account.fromJson(data);
+      } catch (_) {
+        await api.tokens.clear();
+        return null;
+      }
+      await _remember(api, account);
+      return account;
+    } catch (_) {
       return null;
     }
+  }
+
+  /// 401'de anahtarla birlikte bu kopya da silinmiş olur.
+  Future<Account?> _savedAccount() async {
+    final saved = await api.tokens.readAccount();
+    return saved == null ? null : Account.fromJson(jsonDecode(saved) as _Json);
   }
 
   @override
@@ -67,9 +113,13 @@ class ApiUserRepository implements UserRepository {
   final ApiClient api;
 
   @override
-  Future<Account> updateAccount(Account account) async => Account.fromJson(
-    await api.put('/api/users/me', data: account.toJson()) as _Json,
-  );
+  Future<Account> updateAccount(Account account) async {
+    final updated = Account.fromJson(
+      await api.put('/api/users/me', data: account.toJson()) as _Json,
+    );
+    await _remember(api, updated);
+    return updated;
+  }
 
   @override
   Future<void> deleteAccount() async {

@@ -14,6 +14,30 @@ String? validatePhone(String? value) => normalizePhone(value ?? '') == null
     ? 'Geçerli bir cep telefonu girin (5XX XXX XX XX)'
     : null;
 
+/// Numara içinde ayraç sayılanlar: harf ve rakam dışındaki her karakter.
+const _gap = r'[^\p{L}\p{N}]';
+
+/// Metin içindeki telefon numarası. Her kalıpta ilk üç hane ya bitişiktir ya da
+/// tüm haneler tek tek ayrılmıştır; "45.000-55.000" gibi ücret aralıkları ve
+/// saatler bu yüzden eşleşmez.
+final _phoneInText = RegExp(
+  [
+    // +90 ya da 0 ile başlayan cep numarası, nasıl gruplanırsa gruplansın.
+    '(?:\\+?90|0090|0)$_gap*5\\d{2}(?:$_gap*\\d){7}',
+    // Alışılmış 3-3-2-2 yazımı, sabit hatlar dahil.
+    '(?:(?:\\+?90|0090|0)$_gap*)?'
+        '[2-58]\\d{2}$_gap*\\d{3}$_gap*\\d{2}$_gap*\\d{2}',
+    // Haneleri tek tek ayrılmış cep numarası.
+    '(?:0$_gap+)?5(?:$_gap+\\d){9}',
+  ].map((pattern) => '(?<!\\d)$pattern(?!\\d)').join('|'),
+  unicode: true,
+);
+
+/// Herkese açık metinler numara içeremez: telefon yalnızca sahibinin izniyle
+/// gösterilir.
+String? validateNoPhone(String? value) =>
+    _phoneInText.hasMatch(value ?? '') ? 'Telefon numarası yazmayın.' : null;
+
 String? validateRequired(String? value) =>
     (value == null || value.trim().isEmpty) ? 'Bu alan zorunlu' : null;
 

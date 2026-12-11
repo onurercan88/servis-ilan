@@ -25,13 +25,14 @@ sealed class ListingDetails {
       for (final name in json['licenseClasses'] as List)
         enumByName(LicenseClass.values, name),
     ];
-    DateTime? date(String key) =>
-        json[key] == null ? null : DateTime.parse(json[key] as String);
+    DateTime? date(String key) => json[key] == null
+        ? null
+        : DateTime.parse(json[key] as String).toLocal();
 
     return switch (type) {
       ListingType.vehicleWanted => VehicleWantedDetails(
         requestedType: enumByName(VehicleType.values, json['vehicleType']),
-        passengerCapacity: json['passengerCapacity'] as int,
+        passengerCapacity: (json['passengerCapacity'] as num).toInt(),
         startDate: date('startDate'),
       ),
       ListingType.driverWanted => DriverWantedDetails(
@@ -82,7 +83,8 @@ class VehicleWantedDetails extends ListingDetails {
     'type': type.name,
     'vehicleType': requestedType.name,
     'passengerCapacity': passengerCapacity,
-    'startDate': startDate?.toIso8601String(),
+    // Yalnızca tarih (yyyy-MM-dd): saat ve saat dilimi taşımaz.
+    'startDate': startDate?.toIso8601String().substring(0, 10),
   };
 }
 

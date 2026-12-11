@@ -7,8 +7,8 @@ import '../../models/models.dart';
 import '../../providers/listing_providers.dart';
 import '../../shared/widgets/common.dart';
 
-/// İlan sahibinin işlemleri (detay ve İlanlarım ortak).
-Future<void> _run(
+/// İlan sahibinin işlemleri (detay ve İlanlarım ortak). Başarılıysa true.
+Future<bool> _run(
   BuildContext context,
   Future<Object?> Function() action,
   String success,
@@ -19,8 +19,10 @@ Future<void> _run(
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(success)));
+    return true;
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(errorMessage(error))));
+    return false;
   }
 }
 
@@ -70,6 +72,5 @@ Future<bool> deleteListing(
     destructive: true,
   );
   if (!approved || !context.mounted) return false;
-  await _run(context, () => actions.delete(item.id), 'İlan silindi.');
-  return true;
+  return _run(context, () => actions.delete(item.id), 'İlan silindi.');
 }

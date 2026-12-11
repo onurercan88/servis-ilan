@@ -13,21 +13,24 @@ const _months = [
   'Aralık',
 ];
 
-/// 11 Aralık 2026
-String formatDate(DateTime date) =>
-    '${date.day} ${_months[date.month - 1]} ${date.year}';
+/// 11 Aralık 2026 (sunucudan gelen UTC zaman cihazın saatine çevrilir)
+String formatDate(DateTime date) {
+  final local = date.toLocal();
+  return '${local.day} ${_months[local.month - 1]} ${local.year}';
+}
 
 /// Bugün / Dün / 3 gün önce / 11 Aralık 2026
 String formatRelativeDate(DateTime date, DateTime now) {
+  final local = date.toLocal();
   final days = DateTime(
     now.year,
     now.month,
     now.day,
-  ).difference(DateTime(date.year, date.month, date.day)).inDays;
+  ).difference(DateTime(local.year, local.month, local.day)).inDays;
   if (days <= 0) return 'Bugün';
   if (days == 1) return 'Dün';
   if (days < 7) return '$days gün önce';
-  return formatDate(date);
+  return formatDate(local);
 }
 
 /// Gece yarısından itibaren dakika → "06:30"

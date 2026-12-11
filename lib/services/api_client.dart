@@ -5,8 +5,12 @@ import 'token_storage.dart';
 
 /// ASP.NET Core Web API istemcisi: yetki başlığı ve ortak hata dönüşümü.
 class ApiClient {
-  ApiClient({required String baseUrl, required this.tokens, Dio? dio})
-    : dio = dio ?? Dio() {
+  ApiClient({
+    required String baseUrl,
+    required this.tokens,
+    this.onUnauthorized,
+    Dio? dio,
+  }) : dio = dio ?? Dio() {
     this.dio.options
       ..baseUrl = baseUrl
       ..connectTimeout = const Duration(seconds: 10)
@@ -15,11 +19,19 @@ class ApiClient {
     this.dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await tokens.read();
-          if (token != null) {
-            options.headers['Authorization'] = 'Bearer $token';
+          try {
+            final token = await tokens.read();
+            if (token != null) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
+          } catch (_) {
+            // Anahtar okunamazsa istek askıda kalmasın, anahtarsız gitsin.
           }
           handler.next(options);
+        },
+        onError: (error, handler) async {
+          await _dropRejectedToken(error);
+          handler.next(error);
         },
       ),
     );
@@ -27,6 +39,9 @@ class ApiClient {
 
   final Dio dio;
   final TokenStorage tokens;
+
+  /// Sunucu oturumu reddettiğinde (anahtar silindikten sonra) çağrılır.
+  final void Function()? onUnauthorized;
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send(() => dio.get<dynamic>(path, queryParameters: query));
@@ -47,16 +62,48 @@ class ApiClient {
     }
   }
 
-  /// Sunucunun `{ "code": "...", "message": "..." }` gövdesini kullanır.
+  /// Anahtarlı bir istek 401 aldıysa anahtarı siler. Durum koduna bakılır;
+  /// gövdedeki `code` sunucuya göre değişebilir.
+  Future<void> _dropRejectedToken(DioException error) async {
+    final request = error.requestOptions;
+    final sent = request.headers['Authorization'];
+    if (error.response?.statusCode != 401 ||
+        sent == null ||
+        request.path.startsWith('/api/auth/')) {
+      return;
+    }
+    try {
+      // Eski bir isteğin yanıtı sonradan açılan oturumu kapatmasın.
+      if (sent != 'Bearer ${await tokens.read()}') return;
+      await tokens.clear();
+    } catch (_) {
+      // Güvenli depo hata verse de oturum kapatılır.
+    }
+    onUnauthorized?.call();
+  }
+
+  /// Sunucunun `{ "code": "...", "message": "..." }` gövdesini kullanır; yoksa
+  /// duruma göre mesaj verir. Bağlantı mesajı yalnızca yanıt gelmediğinde.
   AppException _map(DioException error) {
-    final data = error.response?.data;
+    final response = error.response;
+    if (response == null) {
+      return const AppException(
+        'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.',
+        code: 'network',
+      );
+    }
+    final data = response.data;
     if (data is Map && data['message'] is String) {
       return AppException(
         data['message'] as String,
         code: data['code'] as String?,
       );
     }
-    return switch (error.response?.statusCode) {
+    final path = error.requestOptions.path;
+    final status = response.statusCode ?? 0;
+    return switch (status) {
+      401 when path == '/api/auth/login' || path == '/api/auth/register' =>
+        const AppException('Doğrulama kodu hatalı.', code: 'invalid_otp'),
       401 => const AppException(
         'Oturum süreniz doldu. Tekrar giriş yapın.',
         code: 'unauthorized',
@@ -66,13 +113,24 @@ class ApiClient {
         code: 'forbidden',
       ),
       404 => const AppException('Kayıt bulunamadı.', code: 'not_found'),
+      413 => const AppException('Dosya çok büyük.', code: 'too_large'),
+      415 => const AppException(
+        'Bu dosya türü desteklenmiyor.',
+        code: 'unsupported_type',
+      ),
       429 => const AppException(
         'Çok fazla deneme yaptınız. Biraz sonra tekrar deneyin.',
         code: 'rate_limited',
       ),
+      >= 500 => const AppException(
+        'Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin.',
+        code: 'server_error',
+      ),
+      // 400 ve diğerleri: ProblemDetails metni İngilizce olduğu için
+      // gösterilmez.
       _ => const AppException(
-        'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.',
-        code: 'network',
+        'İstek kabul edilmedi. Bilgileri kontrol edip tekrar deneyin.',
+        code: 'invalid_request',
       ),
     };
   }

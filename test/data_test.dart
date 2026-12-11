@@ -84,7 +84,7 @@ void main() {
         const SearchFilter(
           type: ListingType.vehicleWanted,
           province: 'İstanbul',
-          district: 'Ataşehir',
+          districts: ['Ataşehir'],
           vehicleType: VehicleType.minibus,
           capacity: CapacityRange.upTo16,
           timeBand: TimeBand.morning,
@@ -116,18 +116,18 @@ void main() {
       expect(results, isNotEmpty);
     });
 
-    test('il değişince yalnızca ilçe sıfırlanır', () {
+    test('il değişince yalnızca ilçeler sıfırlanır', () {
       const filter = SearchFilter(
         province: 'İstanbul',
-        district: 'Kartal',
+        districts: ['Kartal'],
         vehicleType: VehicleType.bus,
         onlyNew: true,
       );
       final changed = filter.copyWith(province: () => 'Ankara');
-      expect(changed.district, isNull);
+      expect(changed.districts, isEmpty);
       expect(changed.vehicleType, VehicleType.bus);
       expect(changed.onlyNew, isTrue);
-      expect(filter.copyWith(query: 'x').district, 'Kartal');
+      expect(filter.copyWith(query: 'x').districts, ['Kartal']);
     });
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/models.dart';
+import 'core_providers.dart';
 import 'repository_providers.dart';
 import 'session_provider.dart';
 import 'settings_provider.dart';
@@ -19,6 +20,13 @@ final dataRevisionProvider = NotifierProvider<DataRevision, int>(
 
 String? _watchUserId(Ref ref) =>
     ref.watch(sessionProvider.select((s) => s.account?.user.id));
+
+/// `autoDispose` sağlayıcılar için. API modunda veriler başka cihazlardan da
+/// değişir: ekran kapanınca sonuç atılır, yeniden açılınca sunucudan alınır.
+/// Mock modda saklanır.
+void keepInMock(Ref ref) {
+  if (!ref.watch(appConfigProvider).useApi) ref.keepAlive();
+}
 
 const homeSectionLimit = 3;
 
@@ -39,7 +47,11 @@ final featuredListingsProvider = FutureProvider<List<Listing>>((ref) {
   return ref.watch(listingRepositoryProvider).featured(limit: homeSectionLimit);
 });
 
-final listingProvider = FutureProvider.family<Listing?, String>((ref, id) {
+final listingProvider = FutureProvider.autoDispose.family<Listing?, String>((
+  ref,
+  id,
+) {
+  keepInMock(ref);
   ref.watch(dataRevisionProvider);
   return ref.watch(listingRepositoryProvider).getById(id);
 });
@@ -50,18 +62,21 @@ final myListingsProvider = FutureProvider<List<Listing>>((ref) async {
   return ref.watch(listingRepositoryProvider).mine();
 });
 
-final companyProvider = FutureProvider.family<Company?, String>((ref, id) {
+final companyProvider = FutureProvider.autoDispose.family<Company?, String>((
+  ref,
+  id,
+) {
+  keepInMock(ref);
   ref.watch(dataRevisionProvider);
   return ref.watch(companyRepositoryProvider).getCompany(id);
 });
 
-final companyListingsProvider = FutureProvider.family<List<Listing>, String>((
-  ref,
-  companyId,
-) {
-  ref.watch(dataRevisionProvider);
-  return ref.watch(listingRepositoryProvider).byCompany(companyId);
-});
+final companyListingsProvider = FutureProvider.autoDispose
+    .family<List<Listing>, String>((ref, companyId) {
+      keepInMock(ref);
+      ref.watch(dataRevisionProvider);
+      return ref.watch(listingRepositoryProvider).byCompany(companyId);
+    });
 
 /// İlan üzerinde değişiklik yapan işlemler.
 class ListingActions {

@@ -4,8 +4,11 @@ import '../core/utils/formatters.dart';
 class SalaryRange {
   const SalaryRange({this.min, this.max});
 
-  factory SalaryRange.fromJson(Map<String, dynamic> json) =>
-      SalaryRange(min: json['min'] as int?, max: json['max'] as int?);
+  /// Sunucu `decimal` tutarı `45000.00` olarak yazabilir.
+  factory SalaryRange.fromJson(Map<String, dynamic> json) => SalaryRange(
+    min: (json['min'] as num?)?.toInt(),
+    max: (json['max'] as num?)?.toInt(),
+  );
 
   final int? min;
   final int? max;
@@ -31,8 +34,9 @@ class SalaryRange {
   bool overlaps(int? wantedMin, int? wantedMax) {
     if (isEmpty) return false;
     final low = min ?? max!;
-    final high = max ?? 1 << 40;
-    if (wantedMin != null && high < wantedMin) return false;
+    // Üst sınır yoksa sınırsız. (Web'de `1 << 40` sıfır eder.)
+    final high = max;
+    if (wantedMin != null && high != null && high < wantedMin) return false;
     if (wantedMax != null && low > wantedMax) return false;
     return true;
   }

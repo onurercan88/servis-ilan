@@ -58,8 +58,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       (filter.type!.label, () => filter.copyWith(type: () => null)),
     if (filter.province != null)
       (filter.province!, () => filter.copyWith(province: () => null)),
-    if (filter.district != null)
-      (filter.district!, () => filter.copyWith(district: () => null)),
+    for (final district in filter.districts)
+      (
+        district,
+        () => filter.copyWith(
+          districts: filter.districts.where((d) => d != district).toList(),
+        ),
+      ),
     if (filter.vehicleType != null)
       (
         filter.vehicleType!.label,
@@ -159,39 +164,44 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           Expanded(
-            child: AsyncView(
-              value: results,
-              onRetry: () => ref.invalidate(searchResultsProvider),
-              builder: (listings) {
-                if (listings.isEmpty) {
-                  return SingleChildScrollView(
-                    child: EmptyState(
-                      icon: Icons.search_off,
-                      title: 'İlan bulunamadı',
-                      message: 'Aramanızı veya filtreleri değiştirin.',
-                      actionLabel: filter.activeCount > 0
-                          ? 'Filtreleri temizle'
-                          : null,
-                      onAction: ref
-                          .read(searchFilterProvider.notifier)
-                          .clearFilters,
-                    ),
+            child: PullToRefresh(
+              onRefresh: () => ref.refresh(searchResultsProvider.future),
+              child: AsyncView(
+                value: results,
+                dataKey: filter,
+                onRetry: () => ref.invalidate(searchResultsProvider),
+                builder: (listings) {
+                  if (listings.isEmpty) {
+                    return SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: EmptyState(
+                        icon: Icons.search_off,
+                        title: 'İlan bulunamadı',
+                        message: 'Aramanızı veya filtreleri değiştirin.',
+                        actionLabel: filter.activeCount > 0
+                            ? 'Filtreleri temizle'
+                            : null,
+                        onAction: ref
+                            .read(searchFilterProvider.notifier)
+                            .clearFilters,
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    itemCount: listings.length + 1,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) => index == 0
+                        ? Text(
+                            '${listings.length} ilan bulundu',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          )
+                        : ListingCard(listings[index - 1]),
                   );
-                }
-                return ListView.separated(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: listings.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) => index == 0
-                      ? Text(
-                          '${listings.length} ilan bulundu',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        )
-                      : ListingCard(listings[index - 1]),
-                );
-              },
+                },
+              ),
             ),
           ),
         ],

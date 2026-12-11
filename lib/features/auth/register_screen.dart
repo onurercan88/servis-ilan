@@ -140,9 +140,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
                 const SizedBox(height: 8),
                 if (_problem != null) FormProblem(_problem!),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: const Text('SMS Kodu Gönder'),
+                ValueListenableBuilder(
+                  valueListenable: _draft.uploading,
+                  builder: (context, uploading, _) => FilledButton(
+                    onPressed: _busy || uploading ? null : _submit,
+                    child: const Text('SMS Kodu Gönder'),
+                  ),
                 ),
               ],
             ),

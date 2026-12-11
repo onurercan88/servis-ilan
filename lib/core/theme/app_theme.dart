@@ -68,6 +68,8 @@ ThemeData buildTheme(Brightness brightness) {
       filled: true,
       fillColor: scheme.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      // Hata iletisi tek satırda kesilmesin.
+      errorMaxLines: 3,
       border: inputBorder(scheme.outlineVariant),
       enabledBorder: inputBorder(scheme.outlineVariant),
       disabledBorder: inputBorder(scheme.outlineVariant.withValues(alpha: 0.5)),

@@ -6,6 +6,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'models/models.dart';
 import 'providers/core_providers.dart';
+import 'providers/listing_providers.dart';
 import 'providers/session_provider.dart';
 import 'providers/settings_provider.dart';
 import 'repositories/api/api_account_repositories.dart';
@@ -31,6 +32,7 @@ Future<Widget> bootstrapApp({
   Account? account;
   if (config.useApi) {
     tokens = SecureTokenStorage();
+    await _clearTokenOnFirstLaunch(keyValueStore, tokens);
     account = await ApiAuthRepository(
       ApiClient(baseUrl: config.apiBaseUrl, tokens: tokens),
     ).currentAccount();
@@ -61,11 +63,70 @@ Future<Widget> bootstrapApp({
   );
 }
 
-class ServisIlanApp extends ConsumerWidget {
+/// iOS Anahtar Zinciri uygulama silinince boşalmaz: yeni kurulumda eski
+/// oturum geri gelmesin.
+Future<void> _clearTokenOnFirstLaunch(
+  KeyValueStore store,
+  TokenStorage tokens,
+) async {
+  const key = 'installed_v1';
+  try {
+    if (await store.read(key) != null) return;
+    await tokens.clear();
+    await store.write(key, '1');
+  } catch (_) {
+    // Açılış engellenmez; sonraki açılışta yeniden denenir.
+  }
+}
+
+/// API modunda oturum geri yüklenirken gösterilir.
+class LoadingApp extends StatelessWidget {
+  const LoadingApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: AppConfig.appName,
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(Brightness.light),
+    darkTheme: buildTheme(Brightness.dark),
+    home: const Scaffold(
+      body: Center(child: CircularProgressIndicator.adaptive()),
+    ),
+  );
+}
+
+class ServisIlanApp extends ConsumerStatefulWidget {
   const ServisIlanApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+  ConsumerState<ServisIlanApp> createState() => _ServisIlanAppState();
+}
+
+class _ServisIlanAppState extends ConsumerState<ServisIlanApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // API modunda veriler başka cihazlardan da değişir: arka plandan dönünce
+    // yeniden alınır.
+    _lifecycle = AppLifecycleListener(
+      onShow: () {
+        if (ref.read(appConfigProvider).useApi) {
+          ref.read(dataRevisionProvider.notifier).bump();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
     title: AppConfig.appName,
     debugShowCheckedModeBanner: false,
     theme: buildTheme(Brightness.light),

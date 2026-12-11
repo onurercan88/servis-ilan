@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_exception.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/listing_providers.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/session_provider.dart';
 import '../../shared/widgets/common.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -28,11 +30,28 @@ class NotificationsScreen extends ConsumerWidget {
     final router = GoRouter.of(context);
     final revision = ref.read(dataRevisionProvider.notifier);
     if (!notification.isRead) {
-      await ref.read(notificationRepositoryProvider).markRead(notification.id);
-      revision.bump();
+      // Okundu işareti kaydedilemese de ilan açılır.
+      try {
+        await ref
+            .read(notificationRepositoryProvider)
+            .markRead(notification.id);
+        revision.bump();
+      } catch (error) {
+        if (context.mounted) showMessage(context, errorMessage(error));
+      }
     }
     final listingId = notification.listingId;
     if (listingId != null) router.push('/listing/$listingId');
+  }
+
+  Future<void> _markAllRead(BuildContext context, WidgetRef ref) async {
+    final revision = ref.read(dataRevisionProvider.notifier);
+    try {
+      await ref.read(notificationRepositoryProvider).markAllRead();
+      revision.bump();
+    } catch (error) {
+      if (context.mounted) showMessage(context, errorMessage(error));
+    }
   }
 
   @override
@@ -49,53 +68,58 @@ class NotificationsScreen extends ConsumerWidget {
             IconButton(
               tooltip: 'Tümünü okundu say',
               icon: const Icon(Icons.done_all),
-              onPressed: () async {
-                final revision = ref.read(dataRevisionProvider.notifier);
-                await ref.read(notificationRepositoryProvider).markAllRead();
-                revision.bump();
-              },
+              onPressed: () => _markAllRead(context, ref),
             ),
         ],
       ),
-      body: AsyncView(
-        value: ref.watch(notificationsProvider),
-        onRetry: () => ref.invalidate(notificationsProvider),
-        builder: (items) => items.isEmpty
-            ? const SingleChildScrollView(
-                child: EmptyState(
-                  icon: Icons.notifications_none,
-                  title: 'Bildiriminiz yok',
-                ),
-              )
-            : ListView.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return ListTile(
-                    leading: Badge(
-                      isLabelVisible: !item.isRead,
-                      smallSize: 10,
-                      child: Icon(_icon(item.type)),
-                    ),
-                    title: Text(
-                      item.title,
-                      style: TextStyle(
-                        fontWeight: item.isRead
-                            ? FontWeight.w400
-                            : FontWeight.w700,
+      body: PullToRefresh(
+        onRefresh: () => ref.refresh(notificationsProvider.future),
+        child: AsyncView(
+          value: ref.watch(notificationsProvider),
+          dataKey: ref.watch(accountProvider)?.user.id,
+          onRetry: () => ref.invalidate(notificationsProvider),
+          builder: (items) => items.isEmpty
+              ? const SingleChildScrollView(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  child: EmptyState(
+                    icon: Icons.notifications_none,
+                    title: 'Bildiriminiz yok',
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return ListTile(
+                      // Nokta ve kalın yazı ekran okuyucuda duyulmaz.
+                      leading: Semantics(
+                        label: item.isRead ? null : 'Okunmadı',
+                        child: Badge(
+                          isLabelVisible: !item.isRead,
+                          smallSize: 10,
+                          child: Icon(_icon(item.type)),
+                        ),
                       ),
-                    ),
-                    subtitle: Text(
-                      '${item.body}\n'
-                      '${formatRelativeDate(item.createdAt, now)}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    isThreeLine: true,
-                    onTap: () => _open(context, ref, item),
-                  );
-                },
-              ),
+                      title: Text(
+                        item.title,
+                        style: TextStyle(
+                          fontWeight: item.isRead
+                              ? FontWeight.w400
+                              : FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${item.body}\n'
+                        '${formatRelativeDate(item.createdAt, now)}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      isThreeLine: true,
+                      onTap: () => _open(context, ref, item),
+                    );
+                  },
+                ),
+        ),
       ),
     );
   }

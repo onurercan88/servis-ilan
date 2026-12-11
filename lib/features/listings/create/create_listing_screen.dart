@@ -58,6 +58,7 @@ class EditListingScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('İlanı Düzenle')),
       body: AsyncView(
         value: value,
+        onRetry: () => ref.invalidate(listingProvider(listingId)),
         builder: (_) => const EmptyState(
           icon: Icons.lock_outline,
           title: 'Bu ilanı düzenleyemezsiniz.',
@@ -84,6 +85,9 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
 
   final _form = GlobalKey<FormState>();
   late ListingDraft _draft;
+
+  /// Taslağın ilk dolduruluş hali.
+  late String _pristine;
   late int _step;
   ListingInput? _input;
   var _busy = false;
@@ -106,9 +110,32 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
     _draft = listing == null
         ? (ListingDraft()..prefill(widget.account))
         : ListingDraft.fromListing(listing);
+    _pristine = _draft.snapshot;
     _step = _firstStep;
     _input = null;
     _problem = null;
+  }
+
+  /// Profil değiştiyse ve forma henüz dokunulmadıysa yeni bilgilerle doldurur.
+  @override
+  void didUpdateWidget(ListingWizard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_editing || _busy || widget.account == oldWidget.account) return;
+    final old = _draft;
+    final fresh = ListingDraft()
+      ..type = old.type
+      ..prefill(widget.account);
+    if (old.snapshot != _pristine || fresh.snapshot == _pristine) {
+      fresh.dispose();
+      return;
+    }
+    _draft = fresh;
+    _pristine = fresh.snapshot;
+    _problem = null;
+    // Ön izleme eski bilgilerle kurulmuştu.
+    if (_step == 2) _step = 1;
+    // Eski form ağaçtan çıktıktan sonra denetleyicileri bırak.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
@@ -349,9 +376,10 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: _step == _firstStep,
+    // Kaydederken geri dönülmesin: geç gelen yanıt başka sayfayı kapatmasın.
+    canPop: !_busy && _step == _firstStep,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _goTo(_step - 1);
+      if (!didPop && !_busy) _goTo(_step - 1);
     },
     child: Scaffold(
       appBar: AppBar(

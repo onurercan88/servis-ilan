@@ -81,11 +81,10 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                           update(filter.copyWith(province: () => v)),
                     ),
                     const SizedBox(height: 12),
-                    DistrictField(
+                    DistrictsField(
                       province: filter.province,
-                      value: filter.district,
-                      onChanged: (v) =>
-                          update(filter.copyWith(district: () => v)),
+                      selected: filter.districts,
+                      onChanged: (v) => update(filter.copyWith(districts: v)),
                     ),
                     const FieldLabel('Araç tipi'),
                     SingleChips<VehicleType>(

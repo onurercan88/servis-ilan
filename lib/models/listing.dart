@@ -176,19 +176,20 @@ class Listing {
     return expiresAt.isAfter(now) ? ListingState.active : ListingState.expired;
   }
 
+  /// Verilmeyen alanlar korunur; görseli kaldırmak için `() => null`.
   Listing copyWith({
     ListingInput? content,
     DateTime? publishedAt,
     DateTime? expiresAt,
     ListingStatus? status,
     String? ownerName,
-    String? ownerImageUrl,
+    String? Function()? ownerImageUrl,
   }) => Listing(
     id: id,
     ownerId: ownerId,
     ownerName: ownerName ?? this.ownerName,
     companyId: companyId,
-    ownerImageUrl: ownerImageUrl ?? this.ownerImageUrl,
+    ownerImageUrl: ownerImageUrl != null ? ownerImageUrl() : this.ownerImageUrl,
     content: content ?? this.content,
     createdAt: createdAt,
     publishedAt: publishedAt ?? this.publishedAt,

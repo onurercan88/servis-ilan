@@ -47,8 +47,23 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     }
   }
 
-  Future<void> _call() async {
+  /// Numarayı alır; arama onayı bu arada geri alınmışsa uyarır.
+  Future<ContactInfo?> _revealForCall() async {
     final contact = await _reveal();
+    if (contact == null || contact.allowCall) return contact;
+    _consentWithdrawn('İlan sahibi artık telefonla aranmayı onaylamıyor.');
+    return null;
+  }
+
+  /// Onay, ilan yüklendikten sonra geri alınmış: uyarılır ve ilan yenilenir.
+  void _consentWithdrawn(String message) {
+    if (!mounted) return;
+    showMessage(context, message);
+    ref.invalidate(listingProvider(widget.listingId));
+  }
+
+  Future<void> _call() async {
+    final contact = await _revealForCall();
     if (contact == null) return;
     final opened = await ref.read(contactLauncherProvider).call(contact.phone);
     if (!opened && mounted) {
@@ -62,6 +77,12 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
   Future<void> _whatsApp(Listing listing) async {
     final contact = await _reveal();
     if (contact == null) return;
+    if (!contact.allowWhatsApp) {
+      _consentWithdrawn(
+        'İlan sahibi artık WhatsApp’tan yazılmasını onaylamıyor.',
+      );
+      return;
+    }
     final opened = await ref
         .read(contactLauncherProvider)
         .whatsApp(
@@ -71,7 +92,10 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     if (!opened && mounted) {
       showMessage(
         context,
-        'WhatsApp açılamadı. Numara: ${formatPhone(contact.phone)}',
+        // Arama onayı yoksa numara ekrana yazılmaz.
+        contact.allowCall
+            ? 'WhatsApp açılamadı. Numara: ${formatPhone(contact.phone)}'
+            : 'WhatsApp açılamadı.',
       );
     }
   }
@@ -116,25 +140,38 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
   }
 
   Widget _phoneCard(Listing listing, bool active) {
+    final preference = listing.content.contact;
     final contact = _contact;
-    final shares = listing.content.contact.sharesPhone;
+    // Numara yalnızca arama onayı varsa yazılır; WhatsApp onayı yetmez.
+    final phone = preference.allowCall && contact != null && contact.allowCall
+        ? contact.phone
+        : null;
+    final explanation = Text(
+      preference.allowCall
+          ? 'Numara, ilan sahibinin onayıyla gösterilir.'
+          : preference.allowWhatsApp
+          ? 'İlan sahibiyle yalnızca WhatsApp üzerinden iletişim kurulabilir.'
+          : 'İlan sahibi telefon numarasını paylaşmıyor.',
+    );
+    final button = phone == null && preference.allowCall && active
+        ? TextButton(
+            onPressed: _revealForCall,
+            child: const Text('Numarayı göster'),
+          )
+        : null;
+    // Büyük yazıda yandaki düğme metne yer bırakmaz: açıklamanın altına alınır.
+    final stacked = isLargeText(context);
     return Card(
       child: ListTile(
         leading: const Icon(Icons.shield_outlined),
-        title: Text(
-          contact != null ? formatPhone(contact.phone) : 'Telefon gizli',
-        ),
-        subtitle: Text(
-          !shares
-              ? 'İlan sahibi telefon numarasını paylaşmıyor.'
-              : 'Numara, ilan sahibinin onayıyla gösterilir.',
-        ),
-        trailing: contact == null && shares && active
-            ? TextButton(
-                onPressed: _reveal,
-                child: const Text('Numarayı göster'),
+        title: Text(phone == null ? 'Telefon gizli' : formatPhone(phone)),
+        subtitle: stacked && button != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [explanation, button],
               )
-            : null,
+            : explanation,
+        trailing: stacked ? null : button,
       ),
     );
   }

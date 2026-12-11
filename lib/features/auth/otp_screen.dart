@@ -11,6 +11,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/repository_providers.dart';
+import '../../providers/return_location_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../shared/widgets/common.dart';
 
@@ -34,6 +35,7 @@ class OtpScreen extends ConsumerStatefulWidget {
 
 class _OtpScreenState extends ConsumerState<OtpScreen> {
   static const _resendAfter = 60;
+  static const _tabs = ['/home', '/search', '/create', '/account'];
 
   final _code = TextEditingController();
   Timer? _timer;
@@ -76,6 +78,18 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     }
   }
 
+  /// Giriş bir sayfadan istendiyse oraya döner, yoksa ana sayfaya gider.
+  /// Sekme dışındaki sayfa, geri dönülebilsin diye ana sayfanın üstüne açılır.
+  void _finish(GoRouter router, String? returnTo) {
+    final target = returnTo ?? '/home';
+    if (_tabs.contains(target)) {
+      router.go(target);
+    } else {
+      router.go('/home');
+      router.push(target);
+    }
+  }
+
   Future<void> _verify() async {
     if (_busy) return;
     if (_code.text.length != 6) {
@@ -84,6 +98,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     }
     final router = GoRouter.of(context);
     final session = ref.read(sessionProvider.notifier);
+    final returnLocation = ref.read(returnLocationProvider.notifier);
     final registration = widget.args.registration;
     setState(() {
       _busy = true;
@@ -92,11 +107,11 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     try {
       if (registration != null) {
         await session.register(registration, _code.text);
-        router.go('/home');
+        _finish(router, returnLocation.take());
       } else {
         final account = await session.login(widget.args.phone, _code.text);
         if (account != null) {
-          router.go('/home');
+          _finish(router, returnLocation.take());
         } else if (mounted) {
           setState(() => _notRegistered = true);
         }

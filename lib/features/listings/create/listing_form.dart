@@ -23,13 +23,6 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
 
   static const _gap = SizedBox(height: 12);
 
-  /// Herkese açık serbest metinler numara içeremez: telefon yalnızca
-  /// sahibinin izniyle gösterilir.
-  String? _noPhone(String? value) =>
-      RegExp(r'(\d[\s.\-()]*){10,}').hasMatch(value ?? '')
-      ? 'Telefon numarası yazmayın.'
-      : null;
-
   Widget _number(
     TextEditingController controller,
     String label, {
@@ -125,7 +118,7 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
     const FieldLabel('Güzergâh'),
     TextFormField(
       controller: draft.route,
-      validator: _noPhone,
+      validator: validateNoPhone,
       maxLength: 80,
       decoration: const InputDecoration(
         labelText: 'Örn. Kadıköy – Maslak',
@@ -254,7 +247,7 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
       decoration: const InputDecoration(
         hintText: 'Eklemek istedikleriniz (telefon numarası yazmayın)',
       ),
-      validator: _noPhone,
+      validator: validateNoPhone,
     ),
   ];
 
@@ -317,7 +310,7 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
       const FieldLabel('İlan başlığı (opsiyonel)'),
       TextFormField(
         controller: draft.title,
-        validator: _noPhone,
+        validator: validateNoPhone,
         maxLength: 80,
         textCapitalization: TextCapitalization.sentences,
         decoration: const InputDecoration(

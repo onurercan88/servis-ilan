@@ -124,5 +124,9 @@ enum ReportReason {
   final String label;
 }
 
-T enumByName<T extends Enum>(List<T> values, Object? name) =>
-    values.firstWhere((v) => v.name == name, orElse: () => values.first);
+/// Beklenmeyen değerde (sayı, PascalCase) sessizce ilk değere düşmek yerine
+/// hata verir.
+T enumByName<T extends Enum>(List<T> values, Object? name) => values.firstWhere(
+  (v) => v.name == name,
+  orElse: () => throw FormatException('Bilinmeyen $T değeri: $name'),
+);

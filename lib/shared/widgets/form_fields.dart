@@ -180,87 +180,102 @@ class _SelectionSheetState extends State<_SelectionSheet> {
         .where((item) => searchKey(item).contains(key))
         .toList();
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // Başlık ve düğmeler ile en az bir satırın sığacağı yükseklik.
+    final minHeight = 120 + MediaQuery.textScalerOf(context).scale(120);
 
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
-      child: FractionallySizedBox(
-        heightFactor: 0.85,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Column(
-                children: [
-                  Text(
-                    widget.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Ara',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                    onChanged: (value) => setState(() => _query = value),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  if (!widget.multiple) {
-                    return ListTile(
-                      title: Text(item),
-                      trailing: widget.selected.contains(item)
-                          ? const Icon(Icons.check)
-                          : null,
-                      onTap: () => Navigator.pop(context, {item}),
-                    );
-                  }
-                  return CheckboxListTile.adaptive(
-                    side: checkboxSide(context),
-                    title: Text(item),
-                    value: _selected.contains(item),
-                    onChanged: (checked) => setState(
-                      () => checked == true
-                          ? _selected.add(item)
-                          : _selected.remove(item),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (widget.multiple)
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Yer dardsa başlık gizlenir. Klavye de açıksa yalnızca arama ve
+          // liste kalır. Klavye kapalıyken düğmeler hep durur: onlarsız çoklu
+          // seçim onaylanamaz.
+          final compact = constraints.maxHeight < minHeight;
+          return FractionallySizedBox(
+            heightFactor: compact ? 1 : 0.85,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Column(
                     children: [
-                      TextButton(
-                        onPressed: () => setState(_selected.clear),
-                        child: const Text('Temizle'),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () => Navigator.pop(context, _selected),
-                          child: Text(
-                            _selected.isEmpty
-                                ? 'Tamam'
-                                : 'Tamam (${_selected.length})',
-                          ),
+                      if (!compact) ...[
+                        Text(
+                          widget.title,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
+                        const SizedBox(height: 12),
+                      ],
+                      TextField(
+                        decoration: const InputDecoration(
+                          hintText: 'Ara',
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                        onChanged: (value) => setState(() => _query = value),
                       ),
                     ],
                   ),
                 ),
-              ),
-          ],
-        ),
+                Expanded(
+                  child: ListView.builder(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      if (!widget.multiple) {
+                        return ListTile(
+                          title: Text(item),
+                          trailing: widget.selected.contains(item)
+                              ? const Icon(Icons.check)
+                              : null,
+                          onTap: () => Navigator.pop(context, {item}),
+                        );
+                      }
+                      return CheckboxListTile.adaptive(
+                        side: checkboxSide(context),
+                        title: Text(item),
+                        value: _selected.contains(item),
+                        onChanged: (checked) => setState(
+                          () => checked == true
+                              ? _selected.add(item)
+                              : _selected.remove(item),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (widget.multiple && !(compact && keyboard > 0))
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          TextButton(
+                            onPressed: () => setState(_selected.clear),
+                            child: const Text('Temizle'),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () =>
+                                  Navigator.pop(context, _selected),
+                              child: Text(
+                                _selected.isEmpty
+                                    ? 'Tamam'
+                                    : 'Tamam (${_selected.length})',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -382,34 +397,38 @@ Future<DateTime?> _showWheel(
   var selected = initial;
   return showModalBottomSheet<DateTime>(
     context: context,
+    // Yatay telefonda varsayılan yükseklik sınırı "Tamam"ı ekran dışında bırakır.
+    isScrollControlled: true,
     useSafeArea: true,
     useRootNavigator: true,
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 220,
-            child: CupertinoDatePicker(
-              mode: mode,
-              use24hFormat: true,
-              initialDateTime: initial,
-              minimumDate: minimum,
-              maximumDate: maximum,
-              onDateTimeChanged: (value) => selected = value,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, selected),
-                child: const Text('Tamam'),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 220,
+              child: CupertinoDatePicker(
+                mode: mode,
+                use24hFormat: true,
+                initialDateTime: initial,
+                minimumDate: minimum,
+                maximumDate: maximum,
+                onDateTimeChanged: (value) => selected = value,
               ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(context, selected),
+                  child: const Text('Tamam'),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -474,7 +493,9 @@ class DateField extends StatelessWidget {
   final String label;
   final DateTime? value;
   final DateTime first;
-  final ValueChanged<DateTime> onChanged;
+
+  /// Tarih kaldırılınca null alır.
+  final ValueChanged<DateTime?> onChanged;
 
   Future<void> _pick(BuildContext context) async {
     final start = DateTime(first.year, first.month, first.day);
@@ -501,10 +522,23 @@ class DateField extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => PickerField(
-    label: label,
-    value: value == null ? null : formatDate(value!),
-    icon: Icons.calendar_today_outlined,
-    onTap: () => _pick(context),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PickerField(
+        label: label,
+        value: value == null ? null : formatDate(value!),
+        icon: Icons.calendar_today_outlined,
+        onTap: () => _pick(context),
+      ),
+      if (value != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () => onChanged(null),
+            child: const Text('Tarihi kaldır'),
+          ),
+        ),
+    ],
   );
 }
