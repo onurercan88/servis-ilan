@@ -110,8 +110,50 @@ class PullToRefresh extends StatelessWidget {
         if (context.mounted) showMessage(context, errorMessage(error));
       }
     },
-    child: child,
+    // RefreshIndicator içeriği gevşek kısıtlarla yerleştirir: kısa içerik (boş
+    // durum) kendi genişliğine daralıp sola yaslanırdı. Alan tam doldurulur.
+    child: LayoutBuilder(
+      builder: (context, box) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: box.hasBoundedWidth ? box.maxWidth : 0,
+          minHeight: box.hasBoundedHeight ? box.maxHeight : 0,
+        ),
+        child: child,
+      ),
+    ),
   );
+}
+
+/// Doğrulama başarısız olunca ilk hatalı alanı hata yazısıyla birlikte görünür
+/// kılar. Odaktaki alanın kaydırması yalnızca giriş kutusunu gösterir; hata
+/// yazısı kutunun altında sonradan açıldığı için ekran dışında kalabilirdi.
+void showFirstFormError(BuildContext? formContext) {
+  if (formContext == null) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!formContext.mounted) return;
+    BuildContext? target;
+    void visit(Element element) {
+      if (target != null) return;
+      if (element is StatefulElement) {
+        final state = element.state;
+        if (state is FormFieldState && state.hasError) {
+          target = element;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    (formContext as Element).visitChildren(visit);
+    final found = target;
+    if (found == null || !found.mounted) return;
+    Scrollable.ensureVisible(
+      found,
+      alignment: 0.1,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  });
 }
 
 class EmptyState extends StatelessWidget {

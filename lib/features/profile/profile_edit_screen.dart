@@ -40,6 +40,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     final fieldsValid = _form.currentState!.validate();
     if (!fieldsValid || !draft.selectionsValid) {
       setState(() => _problem = 'Lütfen eksik alanları tamamlayın.');
+      showFirstFormError(_form.currentContext);
       return;
     }
     final updated = Account(

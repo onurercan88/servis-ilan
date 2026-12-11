@@ -159,6 +159,7 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
       setState(
         () => _problem = missing ?? 'Lütfen işaretli alanları düzeltin.',
       );
+      showFirstFormError(_form.currentContext);
       return;
     }
     _input = _draft.build();

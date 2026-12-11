@@ -47,6 +47,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ? 'Devam etmek için KVKK onayını işaretleyin.'
           : null;
     });
+    if (!complete) showFirstFormError(_form.currentContext);
     if (_problem != null) return;
     final phone = normalizePhone(_phone.text)!;
     final request = RegistrationRequest(

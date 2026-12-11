@@ -9,15 +9,15 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | Kontrol | Sonuç |
 | --- | --- |
 | `flutter analyze` | Sorun yok |
-| `flutter test` | 85 test geçti |
-| Web derlemesi ve tarayıcıda göz kontrolü | Yapıldı (başlıca ekranlar) |
+| `flutter test` | 92 test geçti |
+| Web derlemesi | Son kodla derlendi; tarayıcıda göz kontrolü daha eski kodla yapıldı (başlıca ekranlar) |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026) |
-| iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi |
-| iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026) |
+| iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi (daha eski kodla bakıldı) |
+| iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026, son kodla) |
 | Android derlemesi | Doğrulanmadı (bu makinede Android SDK yok) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
-Web ve iOS satırları son hata düzeltmelerinden önceki koda aittir; düzeltmelerden sonra yeniden çalıştırılmadı.
+Simülatör ekran görüntüleri bir önceki düzeltme turundan sonra gözle incelendi; iki kusur bulundu (ilan formunda hata yazısının ekran dışında kalması, "İlanlarım" boş durumunun sola kayması) ve düzeltildi. Bu son düzeltme simülatörde henüz yeniden denenmedi.
 
 ## Çalıştırma
 
