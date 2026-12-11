@@ -1,0 +1,508 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoDatePicker, CupertinoDatePickerMode;
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/data/turkey_locations.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/utils/turkish.dart';
+
+/// Form bölüm başlığı.
+class FieldLabel extends StatelessWidget {
+  const FieldLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 8),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+class SingleChips<T> extends StatelessWidget {
+  const SingleChips({
+    super.key,
+    required this.values,
+    required this.labelOf,
+    required this.selected,
+    required this.onChanged,
+    this.allowClear = false,
+  });
+
+  final List<T> values;
+  final String Function(T) labelOf;
+  final T? selected;
+  final ValueChanged<T?> onChanged;
+  final bool allowClear;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final value in values)
+        ChoiceChip(
+          label: Text(labelOf(value)),
+          selected: value == selected,
+          onSelected: (isSelected) {
+            if (isSelected) {
+              onChanged(value);
+            } else if (allowClear) {
+              onChanged(null);
+            }
+          },
+        ),
+    ],
+  );
+}
+
+class MultiChips<T> extends StatelessWidget {
+  const MultiChips({
+    super.key,
+    required this.values,
+    required this.labelOf,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<T> values;
+  final String Function(T) labelOf;
+  final Set<T> selected;
+  final ValueChanged<Set<T>> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final value in values)
+        FilterChip(
+          label: Text(labelOf(value)),
+          selected: selected.contains(value),
+          onSelected: (isSelected) => onChanged(
+            isSelected
+                ? {...selected, value}
+                : selected.where((v) => v != value).toSet(),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Dokununca seçim açan alan. [errorText] form doğrulamasında kullanılır.
+class PickerField extends StatelessWidget {
+  const PickerField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+    this.icon = Icons.expand_more,
+    this.errorText,
+  });
+
+  final String label;
+  final String? value;
+  final VoidCallback? onTap;
+  final IconData icon;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        isEmpty: value == null,
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: errorText,
+          enabled: onTap != null,
+          suffixIcon: Icon(icon),
+        ),
+        child: value == null ? null : Text(value!),
+      ),
+    ),
+  );
+}
+
+/// Aranabilir liste. Tekli seçimde dokunulan öğeyi, çoklu seçimde "Tamam"
+/// ile seçilen kümeyi döner. Vazgeçilirse null.
+Future<Set<String>?> showSelectionSheet(
+  BuildContext context, {
+  required String title,
+  required List<String> items,
+  Set<String> selected = const {},
+  bool multiple = false,
+}) => showModalBottomSheet<Set<String>>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  useRootNavigator: true,
+  builder: (context) => _SelectionSheet(
+    title: title,
+    items: items,
+    selected: selected,
+    multiple: multiple,
+  ),
+);
+
+class _SelectionSheet extends StatefulWidget {
+  const _SelectionSheet({
+    required this.title,
+    required this.items,
+    required this.selected,
+    required this.multiple,
+  });
+
+  final String title;
+  final List<String> items;
+  final Set<String> selected;
+  final bool multiple;
+
+  @override
+  State<_SelectionSheet> createState() => _SelectionSheetState();
+}
+
+class _SelectionSheetState extends State<_SelectionSheet> {
+  late final Set<String> _selected = {...widget.selected};
+  var _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final key = searchKey(_query);
+    final items = widget.items
+        .where((item) => searchKey(item).contains(key))
+        .toList();
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: FractionallySizedBox(
+        heightFactor: 0.85,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                children: [
+                  Text(
+                    widget.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'Ara',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  if (!widget.multiple) {
+                    return ListTile(
+                      title: Text(item),
+                      trailing: widget.selected.contains(item)
+                          ? const Icon(Icons.check)
+                          : null,
+                      onTap: () => Navigator.pop(context, {item}),
+                    );
+                  }
+                  return CheckboxListTile.adaptive(
+                    title: Text(item),
+                    value: _selected.contains(item),
+                    onChanged: (checked) => setState(
+                      () => checked == true
+                          ? _selected.add(item)
+                          : _selected.remove(item),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (widget.multiple)
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => setState(_selected.clear),
+                        child: const Text('Temizle'),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(context, _selected),
+                          child: Text(
+                            _selected.isEmpty
+                                ? 'Tamam'
+                                : 'Tamam (${_selected.length})',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final List<String> sortedProvinces = [...provincesByPlate]
+  ..sort(compareTurkish);
+
+class ProvinceField extends StatelessWidget {
+  const ProvinceField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label = 'İl',
+    this.errorText,
+  });
+
+  final String? value;
+  final ValueChanged<String> onChanged;
+  final String label;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+    label: label,
+    value: value,
+    errorText: errorText,
+    onTap: () async {
+      final result = await showSelectionSheet(
+        context,
+        title: label,
+        items: sortedProvinces,
+        selected: {?value},
+      );
+      if (result != null && result.isNotEmpty) onChanged(result.first);
+    },
+  );
+}
+
+class DistrictField extends StatelessWidget {
+  const DistrictField({
+    super.key,
+    required this.province,
+    required this.value,
+    required this.onChanged,
+    this.errorText,
+  });
+
+  final String? province;
+  final String? value;
+  final ValueChanged<String> onChanged;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+    label: 'İlçe',
+    value: value,
+    errorText: errorText,
+    onTap: province == null
+        ? null
+        : () async {
+            final result = await showSelectionSheet(
+              context,
+              title: '$province ilçeleri',
+              items: districtsOf(province),
+              selected: {?value},
+            );
+            if (result != null && result.isNotEmpty) onChanged(result.first);
+          },
+  );
+}
+
+/// Birden fazla ilçe seçimi.
+class DistrictsField extends StatelessWidget {
+  const DistrictsField({
+    super.key,
+    required this.province,
+    required this.selected,
+    required this.onChanged,
+    this.label = 'İlçeler',
+    this.errorText,
+  });
+
+  final String? province;
+  final List<String> selected;
+  final ValueChanged<List<String>> onChanged;
+  final String label;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+    label: label,
+    value: selected.isEmpty ? null : selected.join(', '),
+    errorText: errorText,
+    onTap: province == null
+        ? null
+        : () async {
+            final result = await showSelectionSheet(
+              context,
+              title: '$province ilçeleri',
+              items: districtsOf(province),
+              selected: selected.toSet(),
+              multiple: true,
+            );
+            if (result == null) return;
+            onChanged(districtsOf(province).where(result.contains).toList());
+          },
+  );
+}
+
+/// iOS'ta tekerlek seçici için alt sayfa.
+Future<DateTime?> _showWheel(
+  BuildContext context, {
+  required CupertinoDatePickerMode mode,
+  required DateTime initial,
+  DateTime? minimum,
+  DateTime? maximum,
+}) {
+  var selected = initial;
+  return showModalBottomSheet<DateTime>(
+    context: context,
+    useSafeArea: true,
+    useRootNavigator: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 220,
+            child: CupertinoDatePicker(
+              mode: mode,
+              use24hFormat: true,
+              initialDateTime: initial,
+              minimumDate: minimum,
+              maximumDate: maximum,
+              onDateTimeChanged: (value) => selected = value,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, selected),
+                child: const Text('Tamam'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+bool _isApple(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+}
+
+class TimeField extends StatelessWidget {
+  const TimeField({
+    super.key,
+    required this.label,
+    required this.minutes,
+    required this.onChanged,
+  });
+
+  final String label;
+  final int minutes;
+  final ValueChanged<int> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    if (_isApple(context)) {
+      final result = await _showWheel(
+        context,
+        mode: CupertinoDatePickerMode.time,
+        initial: DateTime(2000, 1, 1, minutes ~/ 60, minutes % 60),
+      );
+      if (result != null) onChanged(result.hour * 60 + result.minute);
+      return;
+    }
+    final result = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (result != null) onChanged(result.hour * 60 + result.minute);
+  }
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+    label: label,
+    value: formatMinutes(minutes),
+    icon: Icons.schedule,
+    onTap: () => _pick(context),
+  );
+}
+
+class DateField extends StatelessWidget {
+  const DateField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.first,
+    required this.onChanged,
+  });
+
+  final String label;
+  final DateTime? value;
+  final DateTime first;
+  final ValueChanged<DateTime> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final start = DateTime(first.year, first.month, first.day);
+    final last = start.add(const Duration(days: 365));
+    final current = value;
+    final initial = current == null || current.isBefore(start)
+        ? start
+        : current;
+    final result = _isApple(context)
+        ? await _showWheel(
+            context,
+            mode: CupertinoDatePickerMode.date,
+            initial: initial,
+            minimum: start,
+            maximum: last,
+          )
+        : await showDatePicker(
+            context: context,
+            initialDate: initial,
+            firstDate: start,
+            lastDate: last,
+          );
+    if (result != null) onChanged(result);
+  }
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+    label: label,
+    value: value == null ? null : formatDate(value!),
+    icon: Icons.calendar_today_outlined,
+    onTap: () => _pick(context),
+  );
+}

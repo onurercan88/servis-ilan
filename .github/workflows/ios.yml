@@ -1,0 +1,103 @@
+# Geliştirme Windows'ta yapıldığı için iOS derlemesi GitHub'ın macOS
+# makinesinde doğrulanır. İmzalama sertifikası ve gizli anahtar gerekmez.
+name: iOS derlemesi
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  BUNDLE_ID: com.servisilan.servisIlan
+
+jobs:
+  # Ucuz Linux makinesinde önce analiz ve test: hata varsa macOS süresi harcanmaz.
+  test:
+    name: Analiz ve test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  ios:
+    name: iOS derleme ve simülatör
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+
+      - name: Gerçek cihaz için derle (imzasız)
+        run: flutter build ios --release --no-codesign
+
+      - name: Simülatör için derle
+        run: flutter build ios --simulator --debug
+
+      - name: Simülatörde aç ve ekran görüntüsü al
+        run: |
+          set -euo pipefail
+          mkdir -p simulator
+
+          # En yeni iOS sürümündeki ilk iPhone simülatörü.
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+
+          devices = json.load(sys.stdin)["devices"]
+          runtimes = []
+          for key in devices:
+              match = re.search(r"iOS-(\d+)-(\d+)", key)
+              if match:
+                  runtimes.append((int(match[1]), int(match[2]), key))
+          for _, _, key in sorted(runtimes, reverse=True):
+              for device in devices[key]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit()
+          sys.exit("Uygun iPhone simülatörü bulunamadı")
+          ')
+
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$UDID" "$BUNDLE_ID"
+          sleep 30
+          xcrun simctl io "$UDID" screenshot simulator/acilis.png
+          xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+            --predicate 'process == "Runner"' > simulator/gunluk.txt || true
+
+          # Uygulama çöktüyse süreç listede bir PID ile görünmez.
+          xcrun simctl spawn "$UDID" launchctl list \
+            | grep -E "^[0-9]+[[:space:]].*UIKitApplication:$BUNDLE_ID"
+
+      - name: Ekran görüntüsü ve günlüğü sakla
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator
+          path: simulator/
+          if-no-files-found: ignore
+          retention-days: 14

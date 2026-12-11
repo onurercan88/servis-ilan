@@ -1,0 +1,71 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/config/app_config.dart';
+import '../../providers/core_providers.dart';
+import '../../shared/widgets/common.dart';
+
+class HelpScreen extends ConsumerWidget {
+  const HelpScreen({super.key});
+
+  /// Yayından önce gerçek destek adresiyle değiştirilmelidir.
+  static const supportEmail = 'destek@example.com';
+
+  static final _questions = [
+    (
+      'İlanım ne kadar yayında kalır?',
+      '${AppConfig.listingLifetime.inDays} gün. Süresi dolmadan veya dolduktan '
+          'sonra İlanlarım ekranından yenileyebilirsiniz.',
+    ),
+    (
+      'Telefon numaram herkese görünür mü?',
+      'Hayır. Yalnızca ilan yayınlarken onay verirseniz, giriş yapmış üyeler '
+          'isteyerek görüntüleyebilir.',
+    ),
+    (
+      'İlanımı nasıl düzenler veya kaldırırım?',
+      'Hesabım → İlanlarım ekranındaki düğmeleri kullanın.',
+    ),
+    (
+      'Uygunsuz bir ilan gördüm.',
+      'İlan detayındaki "Şikâyet Et" düğmesiyle bize bildirin.',
+    ),
+    ('Üyelik ücretli mi?', 'Hayır, bu sürümde tüm özellikler ücretsizdir.'),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    appBar: AppBar(title: const Text('Yardım ve Destek')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        for (final (question, answer) in _questions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Card(
+              child: ExpansionTile(
+                title: Text(question),
+                shape: const Border(),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(answer)],
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final opened = await ref
+                .read(contactLauncherProvider)
+                .email(supportEmail);
+            if (!opened && context.mounted) {
+              showMessage(context, 'Destek adresi: $supportEmail');
+            }
+          },
+          icon: const Icon(Icons.mail_outline),
+          label: const Text('Destek ekibine yaz'),
+        ),
+      ],
+    ),
+  );
+}

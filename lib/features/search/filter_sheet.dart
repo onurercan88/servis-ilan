@@ -1,0 +1,201 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/models.dart';
+import '../../providers/search_provider.dart';
+import '../../shared/widgets/form_fields.dart';
+
+/// Seçimler anında uygulanır; bir filtreyi değiştirmek diğerlerini bozmaz.
+class FilterSheet extends ConsumerStatefulWidget {
+  const FilterSheet({super.key});
+
+  @override
+  ConsumerState<FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends ConsumerState<FilterSheet> {
+  late final _salaryMin = TextEditingController(
+    text: ref.read(searchFilterProvider).salaryMin?.toString() ?? '',
+  );
+  late final _salaryMax = TextEditingController(
+    text: ref.read(searchFilterProvider).salaryMax?.toString() ?? '',
+  );
+
+  @override
+  void dispose() {
+    _salaryMin.dispose();
+    _salaryMax.dispose();
+    super.dispose();
+  }
+
+  Widget _salaryField(
+    TextEditingController controller,
+    String label,
+    ValueChanged<int?> onChanged,
+  ) => Expanded(
+    child: TextField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(7),
+      ],
+      decoration: InputDecoration(labelText: label, suffixText: 'TL'),
+      onChanged: (value) => onChanged(int.tryParse(value)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final filter = ref.watch(searchFilterProvider);
+    final controller = ref.read(searchFilterProvider.notifier);
+    final count = ref.watch(searchResultsProvider).value?.length;
+    final update = controller.update;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: FractionallySizedBox(
+        heightFactor: 0.92,
+        child: Column(
+          children: [
+            Text('Filtreler', style: Theme.of(context).textTheme.titleLarge),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const FieldLabel('İlan kategorisi'),
+                    SingleChips<ListingType>(
+                      values: ListingType.values,
+                      labelOf: (t) => t.label,
+                      selected: filter.type,
+                      allowClear: true,
+                      onChanged: (v) => update(filter.copyWith(type: () => v)),
+                    ),
+                    const FieldLabel('Konum'),
+                    ProvinceField(
+                      value: filter.province,
+                      onChanged: (v) =>
+                          update(filter.copyWith(province: () => v)),
+                    ),
+                    const SizedBox(height: 12),
+                    DistrictField(
+                      province: filter.province,
+                      value: filter.district,
+                      onChanged: (v) =>
+                          update(filter.copyWith(district: () => v)),
+                    ),
+                    const FieldLabel('Araç tipi'),
+                    SingleChips<VehicleType>(
+                      values: VehicleType.values,
+                      labelOf: (v) => v.label,
+                      selected: filter.vehicleType,
+                      allowClear: true,
+                      onChanged: (v) =>
+                          update(filter.copyWith(vehicleType: () => v)),
+                    ),
+                    const FieldLabel('Araç kapasitesi'),
+                    SingleChips<CapacityRange>(
+                      values: CapacityRange.values,
+                      labelOf: (v) => v.label,
+                      selected: filter.capacity,
+                      allowClear: true,
+                      onChanged: (v) =>
+                          update(filter.copyWith(capacity: () => v)),
+                    ),
+                    const FieldLabel('Çalışma saati (başlangıç)'),
+                    SingleChips<TimeBand>(
+                      values: TimeBand.values,
+                      labelOf: (v) => v.label,
+                      selected: filter.timeBand,
+                      allowClear: true,
+                      onChanged: (v) =>
+                          update(filter.copyWith(timeBand: () => v)),
+                    ),
+                    const FieldLabel('Deneyim'),
+                    SingleChips<Experience>(
+                      values: Experience.values,
+                      labelOf: (v) => v.label,
+                      selected: filter.experience,
+                      allowClear: true,
+                      onChanged: (v) =>
+                          update(filter.copyWith(experience: () => v)),
+                    ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Yeni eklenenler'),
+                      subtitle: const Text('Son 3 günde yayınlananlar'),
+                      value: filter.onlyNew,
+                      onChanged: (v) => update(filter.copyWith(onlyNew: v)),
+                    ),
+                    const FieldLabel('Aylık ücret aralığı'),
+                    Row(
+                      children: [
+                        _salaryField(
+                          _salaryMin,
+                          'En az',
+                          (v) => update(
+                            ref
+                                .read(searchFilterProvider)
+                                .copyWith(salaryMin: () => v),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        _salaryField(
+                          _salaryMax,
+                          'En çok',
+                          (v) => update(
+                            ref
+                                .read(searchFilterProvider)
+                                .copyWith(salaryMax: () => v),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Ücret filtresi seçilirse ücret belirtmeyen ilanlar '
+                      'gösterilmez.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        controller.clearFilters();
+                        _salaryMin.clear();
+                        _salaryMax.clear();
+                      },
+                      child: const Text('Temizle'),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(
+                          count == null
+                              ? 'Sonuçları göster'
+                              : '$count ilanı göster',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

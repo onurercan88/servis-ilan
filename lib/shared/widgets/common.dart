@@ -1,0 +1,345 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
+
+class AppLogo extends StatelessWidget {
+  const AppLogo({super.key, this.size = 40});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: AppConfig.appName,
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.blue, AppColors.navy],
+        ),
+        borderRadius: BorderRadius.circular(size * 0.28),
+      ),
+      child: Icon(
+        Icons.airport_shuttle_rounded,
+        color: Colors.white,
+        size: size * 0.6,
+      ),
+    ),
+  );
+}
+
+/// Yükleniyor / hata / veri durumlarını tek yerde ele alır. Yenileme sırasında
+/// eski veri ekranda kalır.
+class AsyncView<T> extends StatelessWidget {
+  const AsyncView({
+    super.key,
+    required this.value,
+    required this.builder,
+    this.onRetry,
+  });
+
+  final AsyncValue<T> value;
+  final Widget Function(T data) builder;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => value.when(
+    skipLoadingOnReload: true,
+    skipLoadingOnRefresh: true,
+    data: builder,
+    loading: () => const Padding(
+      padding: EdgeInsets.all(32),
+      child: Center(child: CircularProgressIndicator.adaptive()),
+    ),
+    error: (error, _) => EmptyState(
+      icon: Icons.cloud_off_outlined,
+      title: errorMessage(error),
+      actionLabel: onRetry == null ? null : 'Tekrar dene',
+      onAction: onRetry,
+    ),
+  );
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (actionLabel != null) ...[
+            const SizedBox(height: 16),
+            FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.onSeeAll});
+
+  final String title;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        if (onSeeAll != null)
+          TextButton(onPressed: onSeeAll, child: const Text('Tümünü gör')),
+      ],
+    ),
+  );
+}
+
+class UserAvatar extends StatelessWidget {
+  const UserAvatar({
+    super.key,
+    required this.name,
+    this.imageUrl,
+    this.radius = 24,
+    this.isCompany = false,
+  });
+
+  final String name;
+  final String? imageUrl;
+  final double radius;
+  final bool isCompany;
+
+  ImageProvider? get _image {
+    final url = imageUrl;
+    if (url == null) return null;
+    if (url.startsWith('data:')) {
+      return MemoryImage(base64Decode(url.substring(url.indexOf(',') + 1)));
+    }
+    return NetworkImage(url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final image = _image;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: scheme.primary.withValues(alpha: 0.12),
+      foregroundImage: image,
+      child: image != null
+          ? null
+          : Icon(
+              isCompany ? Icons.business_rounded : Icons.person_rounded,
+              size: radius,
+              color: scheme.primary,
+              semanticLabel: name,
+            ),
+    );
+  }
+}
+
+class InfoBanner extends StatelessWidget {
+  const InfoBanner({
+    super.key,
+    required this.text,
+    this.icon = Icons.info_outline,
+  });
+
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: scheme.primary),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
+}
+
+void showMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  bool destructive = false,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog.adaptive(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Vazgeç'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: destructive
+              ? TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                )
+              : null,
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
+/// Üyelik gerektiren işlemlerde misafire gösterilir.
+class LoginPrompt extends StatelessWidget {
+  const LoginPrompt({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Center(child: AppLogo(size: 64)),
+        const SizedBox(height: 16),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: () => context.push('/login'),
+          child: const Text('Giriş Yap'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: () => context.push('/register'),
+          child: const Text('Üye Ol'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> showLoginSheet(BuildContext context, String message) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => SingleChildScrollView(
+        child: _SheetLoginPrompt(message: message, parent: context),
+      ),
+    );
+
+class _SheetLoginPrompt extends StatelessWidget {
+  const _SheetLoginPrompt({required this.message, required this.parent});
+
+  final String message;
+  final BuildContext parent;
+
+  void _go(BuildContext context, String path) {
+    Navigator.pop(context);
+    parent.push(path);
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: () => _go(context, '/login'),
+            child: const Text('Giriş Yap'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () => _go(context, '/register'),
+            child: const Text('Üye Ol'),
+          ),
+        ],
+      ),
+    ),
+  );
+}

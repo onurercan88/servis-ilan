@@ -1,0 +1,40 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/config/app_config.dart';
+import '../repositories/mock/mock_database.dart';
+import '../services/api_client.dart';
+import '../services/contact_launcher.dart';
+import '../services/key_value_store.dart';
+import '../services/photo_picker.dart';
+import '../services/token_storage.dart';
+
+final appConfigProvider = Provider<AppConfig>((ref) => const AppConfig());
+
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// `main` içinde (testlerde bellek deposuyla) geçersiz kılınır.
+final keyValueStoreProvider = Provider<KeyValueStore>(
+  (ref) => throw UnimplementedError('keyValueStoreProvider'),
+);
+
+/// Yalnızca mock modda açılır ve `main` içinde sağlanır.
+final mockDatabaseProvider = Provider<MockDatabase>(
+  (ref) => throw UnimplementedError('mockDatabaseProvider'),
+);
+
+final tokenStorageProvider = Provider<TokenStorage>(
+  (ref) => SecureTokenStorage(),
+);
+
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => ApiClient(
+    baseUrl: ref.watch(appConfigProvider).apiBaseUrl,
+    tokens: ref.watch(tokenStorageProvider),
+  ),
+);
+
+final contactLauncherProvider = Provider<ContactLauncher>(
+  (ref) => const ContactLauncher(),
+);
+
+final photoPickerProvider = Provider<PhotoPicker>((ref) => const PhotoPicker());

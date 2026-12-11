@@ -1,0 +1,395 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/errors/app_exception.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../models/models.dart';
+import '../../../providers/core_providers.dart';
+import '../../../providers/listing_providers.dart';
+import '../../../providers/session_provider.dart';
+import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/listing_card.dart';
+import '../listing_info.dart';
+import 'listing_draft.dart';
+import 'listing_form.dart';
+
+/// "İlan Ver" sekmesi.
+class CreateListingScreen extends ConsumerWidget {
+  const CreateListingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(accountProvider);
+    if (account == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('İlan Ver')),
+        body: const Center(
+          child: SingleChildScrollView(
+            child: LoginPrompt(
+              message: 'İlan vermek için üye olun veya giriş yapın.',
+            ),
+          ),
+        ),
+      );
+    }
+    // Hesap değişince taslak sıfırlanır.
+    return ListingWizard(key: ValueKey(account.user.id), account: account);
+  }
+}
+
+class EditListingScreen extends ConsumerWidget {
+  const EditListingScreen({super.key, required this.listingId});
+
+  final String listingId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(accountProvider);
+    final value = ref.watch(listingProvider(listingId));
+    final listing = value.value;
+    if (account != null &&
+        listing != null &&
+        listing.ownerId == account.user.id) {
+      return ListingWizard(account: account, listing: listing);
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('İlanı Düzenle')),
+      body: AsyncView(
+        value: value,
+        builder: (_) => const EmptyState(
+          icon: Icons.lock_outline,
+          title: 'Bu ilanı düzenleyemezsiniz.',
+        ),
+      ),
+    );
+  }
+}
+
+class ListingWizard extends ConsumerStatefulWidget {
+  const ListingWizard({super.key, required this.account, this.listing});
+
+  final Account account;
+
+  /// Doluysa düzenleme modu.
+  final Listing? listing;
+
+  @override
+  ConsumerState<ListingWizard> createState() => _ListingWizardState();
+}
+
+class _ListingWizardState extends ConsumerState<ListingWizard> {
+  static const _titles = ['İlan tipi', 'İlan detayları', 'Ön izleme'];
+
+  final _form = GlobalKey<FormState>();
+  late ListingDraft _draft;
+  late int _step;
+  ListingInput? _input;
+  var _busy = false;
+
+  /// "Devam" engellenince düğmelerin üstünde gösterilir. Alttan çıkan
+  /// bildirim düğmeyi kapattığı için kullanılmaz.
+  String? _problem;
+
+  bool get _editing => widget.listing != null;
+  int get _firstStep => _editing ? 1 : 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reset();
+  }
+
+  void _reset() {
+    final listing = widget.listing;
+    _draft = listing == null
+        ? (ListingDraft()..prefill(widget.account))
+        : ListingDraft.fromListing(listing);
+    _step = _firstStep;
+    _input = null;
+    _problem = null;
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _problem = null;
+    });
+  }
+
+  void _continue() {
+    final fieldsValid = _form.currentState!.validate();
+    final missing = _draft.missingSelection;
+    if (!fieldsValid || missing != null) {
+      setState(
+        () => _problem = missing ?? 'Lütfen işaretli alanları düzeltin.',
+      );
+      return;
+    }
+    _input = _draft.build();
+    _goTo(2);
+  }
+
+  Future<void> _publish() async {
+    final contact = ContactPreference(
+      allowCall: _draft.allowCall,
+      allowWhatsApp: _draft.allowWhatsApp,
+    );
+    if (!contact.sharesPhone) {
+      final proceed = await confirm(
+        context,
+        title: 'Telefonunuz paylaşılmayacak',
+        message:
+            'İletişim onayı vermediğiniz için kimse size ulaşamaz. Yine de '
+            'yayınlansın mı?',
+        confirmLabel: 'Yine de yayınla',
+      );
+      if (!proceed || !mounted) return;
+    }
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final actions = ref.read(listingActionsProvider);
+    setState(() => _busy = true);
+    try {
+      final saved = await actions.save(
+        _input!.copyWith(contact: contact),
+        id: widget.listing?.id,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            _editing
+                ? 'İlanınız güncellendi.'
+                : 'İlanınız yayında. '
+                      '${AppConfig.listingLifetime.inDays} gün görünecek.',
+          ),
+        ),
+      );
+      if (_editing) {
+        router.pop();
+      } else {
+        final old = _draft;
+        setState(_reset);
+        // Eski form ağaçtan çıktıktan sonra denetleyicileri bırak.
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+        router.push('/listing/${saved.id}');
+      }
+    } catch (error) {
+      if (mounted) showMessage(context, errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _typeStep() => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      for (final type in ListingType.allowedFor(widget.account.user.role))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              leading: Icon(
+                listingTypeIcon(type),
+                size: 32,
+                color: listingTypeColor(context, type),
+              ),
+              title: Text(
+                type.label,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                _draft.type = type;
+                _goTo(1);
+              },
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _detailStep() => SingleChildScrollView(
+    key: const ValueKey('details'),
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+    child: Form(
+      key: _form,
+      child: ListingFormFields(key: ValueKey(_draft.type), draft: _draft),
+    ),
+  );
+
+  Widget _previewStep() {
+    final now = ref.read(clockProvider)();
+    final account = widget.account;
+    final preview = Listing(
+      id: 'preview',
+      ownerId: account.user.id,
+      ownerName: account.company?.name ?? account.user.publicName,
+      companyId: account.company?.id,
+      content: _input!,
+      createdAt: now,
+      publishedAt: widget.listing?.publishedAt ?? now,
+      expiresAt:
+          widget.listing?.expiresAt ?? now.add(AppConfig.listingLifetime),
+    );
+    final phone = formatPhone(account.user.phone);
+
+    return SingleChildScrollView(
+      key: const ValueKey('preview'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const InfoBanner(text: 'İlanınız aşağıdaki gibi görünecek.'),
+          const SizedBox(height: 12),
+          ListingCard(preview, onTap: () {}),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.shield_outlined),
+                  title: const Text('İletişim onayı'),
+                  subtitle: Text(
+                    '$phone numaranız yalnızca giriş yapan üyelere ve '
+                    'seçtiğiniz yollarla gösterilir.',
+                  ),
+                ),
+                CheckboxListTile.adaptive(
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Telefonla aranmayı onaylıyorum'),
+                  value: _draft.allowCall,
+                  onChanged: (v) => setState(() => _draft.allowCall = v!),
+                ),
+                CheckboxListTile.adaptive(
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('WhatsApp’tan yazılmasını onaylıyorum'),
+                  value: _draft.allowWhatsApp,
+                  onChanged: (v) => setState(() => _draft.allowWhatsApp = v!),
+                ),
+              ],
+            ),
+          ),
+          const SectionHeader('Detay görünümü'),
+          ListingInfo(preview),
+        ],
+      ),
+    );
+  }
+
+  Widget? _bottomBar() {
+    if (_step == 0) return null;
+    final isPreview = _step == 2;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          8 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_problem != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _problem!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                if (_step > _firstStep) ...[
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : () => _goTo(_step - 1),
+                      child: Text(isPreview ? 'Düzenle' : 'Geri'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  flex: 2,
+                  child: FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : isPreview
+                        ? _publish
+                        : _continue,
+                    child: Text(
+                      !isPreview
+                          ? 'Devam'
+                          : _editing
+                          ? 'Kaydet'
+                          : 'Yayınla',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: _step == _firstStep,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _goTo(_step - 1);
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text(_editing ? 'İlanı Düzenle' : 'İlan Ver'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(4),
+          child: LinearProgressIndicator(value: (_step + 1) / 3),
+        ),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Text(
+              'Adım ${_step + 1}/3 · ${_titles[_step]}'
+              '${_step > 0 ? ' · ${_draft.type!.label}' : ''}',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+          ),
+          Expanded(
+            child: switch (_step) {
+              0 => _typeStep(),
+              1 => _detailStep(),
+              _ => _previewStep(),
+            },
+          ),
+        ],
+      ),
+      bottomNavigationBar: _bottomBar(),
+    ),
+  );
+}

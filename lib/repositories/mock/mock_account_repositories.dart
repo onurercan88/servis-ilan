@@ -1,0 +1,166 @@
+import 'dart:convert';
+
+import '../../core/config/app_config.dart';
+import '../../core/errors/app_exception.dart';
+import '../../models/models.dart';
+import '../auth_repository.dart';
+import '../company_repository.dart';
+import '../file_upload_repository.dart';
+import '../user_repository.dart';
+import 'mock_database.dart';
+import 'mock_seed.dart';
+
+class MockAuthRepository implements AuthRepository {
+  MockAuthRepository(this.db);
+
+  final MockDatabase db;
+
+  @override
+  Future<void> requestOtp(String phone) => db.run(() {});
+
+  void _checkCode(String code) {
+    if (code != AppConfig.mockOtp) {
+      throw const AppException('Doğrulama kodu hatalı.', code: 'invalid_otp');
+    }
+  }
+
+  @override
+  Future<Account?> login(String phone, String code) => db.write(() {
+    _checkCode(code);
+    final account = db.accountByPhone(phone);
+    if (account != null) db.sessionUserId = account.user.id;
+    return account;
+  });
+
+  @override
+  Future<Account> register(RegistrationRequest request, String code) =>
+      db.write(() {
+        _checkCode(code);
+        if (db.accountByPhone(request.phone) != null) {
+          throw const AppException(
+            'Bu telefon numarası zaten kayıtlı. Giriş yapın.',
+            code: 'phone_taken',
+          );
+        }
+        final userId = db.nextId('u');
+        final isCompany = request.role == UserRole.company;
+        final account = Account(
+          user: User(
+            id: userId,
+            role: request.role,
+            fullName: request.fullName,
+            phone: request.phone,
+            province: request.province,
+            district: request.district,
+            photoUrl: isCompany ? null : request.imageUrl,
+            createdAt: db.clock(),
+          ),
+          company: isCompany
+              ? Company(
+                  id: db.nextId('c'),
+                  name: request.companyName!,
+                  contactName: request.fullName,
+                  province: request.province,
+                  district: request.district,
+                  logoUrl: request.imageUrl,
+                )
+              : null,
+          driver: request.driver,
+          hostess: request.hostess,
+        );
+        db.accounts[userId] = account;
+        db.sessionUserId = userId;
+        seedNotifications(db, userId);
+        return account;
+      });
+
+  @override
+  Future<Account?> currentAccount() =>
+      db.run(() => db.accounts[db.sessionUserId]);
+
+  @override
+  Future<void> logout() => db.write(() => db.sessionUserId = null);
+}
+
+class MockUserRepository implements UserRepository {
+  MockUserRepository(this.db);
+
+  final MockDatabase db;
+
+  @override
+  Future<Account> updateAccount(Account account) => db.write(() {
+    final current = db.currentAccount;
+    final updated = Account(
+      user: User(
+        id: current.user.id,
+        role: current.user.role,
+        phone: current.user.phone,
+        createdAt: current.user.createdAt,
+        fullName: account.user.fullName,
+        province: account.user.province,
+        district: account.user.district,
+        photoUrl: account.user.photoUrl,
+      ),
+      company: account.company,
+      driver: account.driver,
+      hostess: account.hostess,
+    );
+    db.accounts[updated.user.id] = updated;
+
+    // İlanlardaki herkese açık ad ve görseli güncel tut.
+    for (final listing in db.listings.values.toList()) {
+      if (listing.ownerId != updated.user.id) continue;
+      db.listings[listing.id] = listing.copyWith(
+        ownerName: updated.company?.name ?? updated.user.publicName,
+        ownerImageUrl: updated.imageUrl,
+      );
+    }
+    return updated;
+  });
+
+  @override
+  Future<void> deleteAccount() => db.write(() {
+    final userId = db.currentAccount.user.id;
+    final removed = {
+      for (final listing in db.listings.values)
+        if (listing.ownerId == userId) listing.id,
+    };
+    db.listings.removeWhere((id, _) => removed.contains(id));
+    for (final ids in db.favorites.values) {
+      ids.removeAll(removed);
+    }
+    db.favorites.remove(userId);
+    db.notifications.remove(userId);
+    db.accounts.remove(userId);
+    db.sessionUserId = null;
+  });
+}
+
+class MockCompanyRepository implements CompanyRepository {
+  MockCompanyRepository(this.db);
+
+  final MockDatabase db;
+
+  @override
+  Future<Company?> getCompany(String id) => db.run(() {
+    for (final account in db.accounts.values) {
+      if (account.company?.id == id) return account.company;
+    }
+    return null;
+  });
+}
+
+class MockFileUploadRepository implements FileUploadRepository {
+  MockFileUploadRepository(this.db);
+
+  final MockDatabase db;
+
+  @override
+  Future<String> uploadImage(List<int> bytes, String fileName) => db.run(() {
+    if (bytes.length > 2 * 1024 * 1024) {
+      throw const AppException('Görsel 2 MB’tan küçük olmalı.');
+    }
+    final type = fileName.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
+    return 'data:image/$type;base64,${base64Encode(bytes)}';
+  });
+}

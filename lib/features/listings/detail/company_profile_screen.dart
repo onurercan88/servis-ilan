@@ -1,0 +1,64 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../providers/listing_providers.dart';
+import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/listing_card.dart';
+
+class CompanyProfileScreen extends ConsumerWidget {
+  const CompanyProfileScreen({super.key, required this.companyId});
+
+  final String companyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Firma Profili')),
+      body: AsyncView(
+        value: ref.watch(companyProvider(companyId)),
+        builder: (company) {
+          if (company == null) {
+            return const EmptyState(
+              icon: Icons.business_outlined,
+              title: 'Firma bulunamadı',
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Center(
+                child: UserAvatar(
+                  name: company.name,
+                  imageUrl: company.logoUrl,
+                  radius: 44,
+                  isCompany: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                company.name,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${company.province} / ${company.district}',
+                textAlign: TextAlign.center,
+              ),
+              const SectionHeader('Yayındaki ilanlar'),
+              AsyncView(
+                value: ref.watch(companyListingsProvider(companyId)),
+                builder: (listings) => listings.isEmpty
+                    ? const Text('Yayında ilanı yok.')
+                    : ListingColumn(listings),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
