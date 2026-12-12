@@ -17,7 +17,7 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | Android derlemesi | Doğrulanmadı (bu makinede Android SDK yok) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
-Simülatör ekran görüntüleri bir önceki düzeltme turundan sonra gözle incelendi; iki kusur bulundu (ilan formunda hata yazısının ekran dışında kalması, "İlanlarım" boş durumunun sola kayması) ve düzeltildi. Bu son düzeltme simülatörde henüz yeniden denenmedi.
+Simülatör ekran görüntüleri gözle incelendi (39 ekran). Bulunan iki kusur (ilan formunda hata yazısının ekran dışında kalması, "İlanlarım" boş durumunun sola kayması) düzeltildi ve düzeltme simülatörde yeniden denenip görüntüde doğrulandı.
 
 ## Çalıştırma
 
