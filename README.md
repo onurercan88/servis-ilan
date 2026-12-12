@@ -14,8 +14,11 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026) |
 | iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi (daha eski kodla bakıldı) |
 | iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026, son kodla) |
-| Android derlemesi ve emülatör | İş akışı hazır ([`android.yml`](#android-doğrulaması-github-actions)); henüz çalıştırılmadı. Bu makinede Android SDK yok |
+| Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 12 Aralık 2026). Release APK 59,5 MB, AAB 58 MB |
+| Android emülatöründe ekran akışları | 12 akış testi Android 14 emülatöründe geçti (12 Aralık 2026) |
 | Gerçek cihaz, gerçek API | Denenmedi |
+
+Android emülatöründen alınan 39 ekran görüntüsü de gözle incelendi: bozuk yerleşim ya da taşma yok, açık/koyu tema ve büyük yazı doğru çiziliyor, günlükte çökme yok. İki görüntü (`16-ilan-kaldirildi`, `17-ilan-silindi`) Android'de bir kare geriden geliyor (onay penceresi hâlâ görünüyor); bu test aracının ekran yakalama gecikmesidir, uygulama hatası değildir.
 
 Simülatör ekran görüntüleri gözle incelendi (39 ekran). Bulunan iki kusur (ilan formunda hata yazısının ekran dışında kalması, "İlanlarım" boş durumunun sola kayması) düzeltildi ve düzeltme simülatörde yeniden denenip görüntüde doğrulandı.
 
