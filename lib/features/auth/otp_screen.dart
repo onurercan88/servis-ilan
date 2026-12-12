@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
@@ -132,14 +133,19 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       appBar: AppBar(title: const Text('Doğrulama')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.lg,
+            AppSpacing.page,
+            AppSpacing.xxl,
+          ),
           children: [
             Text(
               '${formatPhone(widget.args.phone)} numarasına gönderilen '
               '6 haneli kodu girin.',
               style: theme.textTheme.bodyLarge,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.xxl),
             TextField(
               controller: _code,
               autofocus: true,
@@ -150,6 +156,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                 LengthLimitingTextInputFormatter(6),
               ],
               textAlign: TextAlign.center,
+              // Kod hanelerinin aralığı okunurluk içindir; tema harf aralığı
+              // yalnızca bu alanda açılır.
               style: theme.textTheme.headlineMedium?.copyWith(letterSpacing: 8),
               decoration: InputDecoration(
                 labelText: 'Doğrulama kodu',
@@ -159,7 +167,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                 if (value.length == 6) _verify();
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.xl),
             FilledButton(
               onPressed: _busy ? null : _verify,
               child: _busy
@@ -169,7 +177,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     )
                   : const Text('Doğrula'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             TextButton(
               onPressed: _remaining > 0 ? null : _resend,
               child: Text(
@@ -179,18 +187,18 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               ),
             ),
             if (_notRegistered) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               const InfoBanner(
                 text: 'Bu numarayla kayıtlı bir hesap yok. Üye olabilirsiniz.',
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.md),
               OutlinedButton(
                 onPressed: () => context.pushReplacement('/register'),
                 child: const Text('Üye Ol'),
               ),
             ],
             if (isMock) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xxl),
               const InfoBanner(
                 text: 'Deneme modu: SMS gönderilmez, kod ${AppConfig.mockOtp}.',
               ),

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/listing_providers.dart';
@@ -100,7 +101,12 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    0,
+                    AppSpacing.page,
+                    AppSpacing.xxl,
+                  ),
                   child: Form(
                     key: _form,
                     autovalidateMode: _submitted
@@ -113,7 +119,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         ProfileFields(draft: draft, showErrors: _submitted),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: AppSpacing.xl),
                         InfoBanner(
                           icon: Icons.phone_iphone,
                           text:
@@ -121,7 +127,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                               'Numara değişikliği için destekle iletişime '
                               'geçin.',
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: AppSpacing.xl),
                         if (_problem != null) FormProblem(_problem!),
                         ValueListenableBuilder(
                           valueListenable: draft.uploading,

@@ -35,6 +35,12 @@ class MockDatabase {
     if (saved != null) {
       try {
         database._load(jsonDecode(saved) as Map<String, dynamic>);
+        // Onay özelliğinden önce kaydedilmiş veriye demo yönetici hesapları
+        // eklenir; mevcut veriler korunur.
+        if (!database.accounts.containsKey(demoAdminId)) {
+          seedModerationDemo(database);
+          await database.save();
+        }
         return database;
       } catch (_) {
         // Eski/bozuk veri: örnek verilerle yeniden başla.
@@ -72,6 +78,9 @@ class MockDatabase {
     }
     return account;
   }
+
+  /// Oturumdaki hesap; giriş yapılmamışsa null (herkese açık sorgular için).
+  Account? get viewer => accounts[sessionUserId];
 
   Account? accountByPhone(String phone) {
     for (final account in accounts.values) {

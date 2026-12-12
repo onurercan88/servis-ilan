@@ -6,6 +6,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
+import 'common.dart';
+import 'moderation_widgets.dart';
+import 'tonal.dart';
 
 IconData listingTypeIcon(ListingType type) => switch (type) {
   ListingType.vehicleWanted => Icons.airport_shuttle_outlined,
@@ -16,11 +19,11 @@ IconData listingTypeIcon(ListingType type) => switch (type) {
   ListingType.hostessSeeking => Icons.support_agent_outlined,
 };
 
-/// Arayan ilanlar mavi, iş arayan ilanlar yeşil tonda.
+/// Arayan ilanlar mavi, iş arayan ilanlar yeşilimsi (tertiary) tonda. Simge ve
+/// yazı rengi olarak yüzeyin üstünde okunur (>= 4,5:1).
 Color listingTypeColor(BuildContext context, ListingType type) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  if (type.isWanted) return Theme.of(context).colorScheme.primary;
-  return isDark ? const Color(0xFF63D3B4) : const Color(0xFF0B6E5A);
+  final scheme = Theme.of(context).colorScheme;
+  return type.isWanted ? scheme.primary : scheme.tertiary;
 }
 
 class TypeBadge extends StatelessWidget {
@@ -30,23 +33,27 @@ class TypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = listingTypeColor(context, type);
+    final tone = listingTypeTone(context, type);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: BadgeMetrics.padding,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
+        color: tone.container,
+        borderRadius: AppRadius.pillBorder,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(listingTypeIcon(type), size: 16, color: color),
-          const SizedBox(width: 5),
+          Icon(
+            listingTypeIcon(type),
+            size: BadgeMetrics.iconSize,
+            color: tone.onContainer,
+          ),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               type.label,
               style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: color, fontWeight: FontWeight.w700),
+                  ?.copyWith(color: tone.onContainer),
             ),
           ),
         ],
@@ -69,7 +76,7 @@ class MetaLine extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 16, color: color),
-        const SizedBox(width: 6),
+        const SizedBox(width: AppSpacing.sm),
         Flexible(
           child: Text(
             text,
@@ -95,6 +102,79 @@ class ListingCard extends ConsumerWidget {
   /// Verilmezse ilan detayı açılır.
   final VoidCallback? onTap;
 
+  /// Rozetler, öne çıkan simgesi ve tarih. Büyük yazıda tarih rozetlerin
+  /// altına iner: yan yana sığmaz.
+  Widget _header(BuildContext context, ThemeData theme, DateTime now) {
+    final badges = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        TypeBadge(listing.type),
+        if (listing.moderation != ModerationStatus.approved)
+          ModerationBadge.listing(listing),
+      ],
+    );
+    // Öne çıkan simgesi pastel şeftali bir dairenin içinde; koyu temada da
+    // tonal çift sayesinde okunur (düz AppColors.featured koyuda sönük kalır).
+    final featuredTone = context.tones.featured;
+    final star = listing.isFeatured
+        ? BadgeRowSlot(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: featuredTone.container,
+                shape: BoxShape.circle,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.star_rounded,
+                  size: 16,
+                  color: featuredTone.onContainer,
+                  semanticLabel: 'Öne çıkan',
+                ),
+              ),
+            ),
+          )
+        : null;
+    final date = Text(
+      // Onay beklerken yayın tarihi yoktur: gönderilme günü.
+      formatRelativeDate(
+        listing.moderation == ModerationStatus.approved
+            ? listing.publishedAt
+            : listing.submittedAt,
+        now,
+      ),
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (isLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: badges),
+              if (star != null) ...[const SizedBox(width: AppSpacing.sm), star],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          date,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: badges),
+        if (star != null) ...[star, const SizedBox(width: AppSpacing.sm)],
+        // Tarih, rozetin (ilk satırının) dikey ortasında durur.
+        BadgeRowSlot(child: date),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -102,66 +182,42 @@ class ListingCard extends ConsumerWidget {
     final route = listing.route;
     final vehicle = listing.details.vehicleType;
 
+    // Kenarlık yok: kart tema gölgesi (açık) ya da bir ton açık yüzey (koyu)
+    // ile ayrışır.
     return Card(
       child: InkWell(
+        borderRadius: AppRadius.cardBorder,
         onTap: onTap ?? () => context.push('/listing/${listing.id}'),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpacing.lg + 2),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TypeBadge(listing.type),
-                    ),
-                  ),
-                  if (listing.isFeatured) ...[
-                    const Icon(
-                      Icons.star_rounded,
-                      size: 18,
-                      color: AppColors.featured,
-                      semanticLabel: 'Öne çıkan',
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    formatRelativeDate(listing.publishedAt, now),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
+              _header(context, theme, now),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 listing.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: theme.textTheme.titleMedium,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               MetaLine(
                 listing.companyId != null
                     ? Icons.business_outlined
                     : Icons.person_outline,
                 listing.ownerName,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.xs + 2),
               MetaLine(Icons.place_outlined, listing.area.summary),
               if (route != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xs + 2),
                 MetaLine(Icons.alt_route, route),
               ],
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.xs + 2),
               Wrap(
-                spacing: 16,
-                runSpacing: 4,
+                spacing: AppSpacing.lg,
+                runSpacing: AppSpacing.xs + 2,
                 children: [
                   MetaLine(
                     Icons.schedule,
@@ -195,7 +251,7 @@ class ListingColumn extends StatelessWidget {
     children: [
       for (final listing in listings)
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
           child: ListingCard(listing),
         ),
     ],

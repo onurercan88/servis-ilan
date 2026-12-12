@@ -17,6 +17,12 @@ class SessionState {
   final bool isGuest;
 
   bool get isSignedIn => account != null;
+
+  /// Yönetim yetkisi (moderatör ya da yönetici). Arayüzü göstermek içindir;
+  /// asıl yetki kontrolü sunucudadır.
+  bool get isStaff => account?.isStaff ?? false;
+  bool get canModerate => account?.canModerate ?? false;
+  bool get isAdmin => account?.isAdmin ?? false;
 }
 
 class SessionController extends Notifier<SessionState> {
@@ -52,6 +58,32 @@ class SessionController extends Notifier<SessionState> {
     state = SessionState(account: updated);
   }
 
+  Future<void>? _refreshing;
+
+  /// Sunucuda değişen yetkiyi alır: moderatör yetkisi başka cihazdan verilmiş
+  /// ya da alınmış olabilir. Aynı anda gelen istekler tek isteğe indirilir.
+  /// Hata, boş yanıt ya da başka hesabın yanıtı oturuma dokunmaz (reddedilen
+  /// anahtarı zaten istemci kapatır).
+  Future<void> refreshAccount() =>
+      _refreshing ??= _refreshAccount().whenComplete(() => _refreshing = null);
+
+  Future<void> _refreshAccount() async {
+    final id = state.account?.user.id;
+    if (id == null) return;
+    final Account? fresh;
+    try {
+      fresh = await ref.read(authRepositoryProvider).currentAccount();
+    } catch (_) {
+      return;
+    }
+    if (!ref.mounted || fresh == null || fresh.user.id != id) return;
+    final current = state.account;
+    // Bu arada çıkış yapıldıysa ya da hesap değiştiyse yanıt atılır. Yalnızca
+    // yetki alınır: bu arada kaydedilen profilin üstüne eski yanıt yazılmasın.
+    if (current?.user.id != id || fresh.staffRole == current!.staffRole) return;
+    state = SessionState(account: current.withStaffRole(fresh.staffRole));
+  }
+
   Future<void> logout() async {
     await ref.read(authRepositoryProvider).logout();
     await _forgetCity();
@@ -81,4 +113,16 @@ final sessionProvider = NotifierProvider<SessionController, SessionState>(
 
 final accountProvider = Provider<Account?>(
   (ref) => ref.watch(sessionProvider).account,
+);
+
+final isStaffProvider = Provider<bool>(
+  (ref) => ref.watch(sessionProvider.select((s) => s.isStaff)),
+);
+
+final canModerateProvider = Provider<bool>(
+  (ref) => ref.watch(sessionProvider.select((s) => s.canModerate)),
+);
+
+final isAdminProvider = Provider<bool>(
+  (ref) => ref.watch(sessionProvider.select((s) => s.isAdmin)),
 );

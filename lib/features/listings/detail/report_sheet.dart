@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/app_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../models/models.dart';
 import '../../../providers/listing_providers.dart';
 
@@ -61,10 +62,10 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: EdgeInsets.fromLTRB(
-      16,
+      AppSpacing.page,
       0,
-      16,
-      16 + MediaQuery.viewInsetsOf(context).bottom,
+      AppSpacing.page,
+      AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
     ),
     child: SafeArea(
       top: false,
@@ -73,6 +74,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Şikâyet Et', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.sm),
           RadioGroup<ReportReason>(
             groupValue: _reason,
             onChanged: (value) => setState(() => _reason = value),
@@ -87,18 +89,18 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               ],
             ),
           ),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _note,
             maxLength: 300,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Not (opsiyonel)'),
           ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          const SizedBox(height: 8),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _ErrorBox(_error!),
+          ],
+          const SizedBox(height: AppSpacing.md),
           FilledButton(
             onPressed: _reason == null || _busy ? null : _send,
             child: const Text('Gönder'),
@@ -107,4 +109,30 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
       ),
     ),
   );
+}
+
+/// Gönderim hatası: pastel hata zemini üstünde koyu yazı.
+class _ErrorBox extends StatelessWidget {
+  const _ErrorBox(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = context.tones.error;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tone.container,
+        borderRadius: AppRadius.inputBorder,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Text(
+          message,
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: tone.onContainer),
+        ),
+      ),
+    );
+  }
 }

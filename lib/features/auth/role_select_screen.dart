@@ -1,7 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
+import '../../shared/widgets/tonal.dart';
 
 class RoleSelectScreen extends StatelessWidget {
   const RoleSelectScreen({super.key});
@@ -34,37 +36,36 @@ class RoleSelectScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Üye Ol')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.sm,
+            AppSpacing.page,
+            AppSpacing.xxl,
+          ),
           children: [
             Text(
               'Sizi en iyi hangisi tanımlıyor?',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: theme.textTheme.titleLarge,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.xl),
             for (final (role, icon, title, subtitle) in _roles)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                 child: Card(
                   child: InkWell(
                     onTap: () => context.push('/register/${role.name}'),
                     child: Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(AppSpacing.xl),
                       child: Row(
                         children: [
-                          Icon(
-                            icon,
-                            size: 40,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 16),
+                          TonalIcon(icon, iconSize: 28),
+                          const SizedBox(width: AppSpacing.lg),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(title, style: theme.textTheme.titleMedium),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xs),
                                 Text(
                                   subtitle,
                                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -74,7 +75,11 @@ class RoleSelectScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right),
+                          const SizedBox(width: AppSpacing.sm),
+                          Icon(
+                            Icons.chevron_right,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ],
                       ),
                     ),

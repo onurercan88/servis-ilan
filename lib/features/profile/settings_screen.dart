@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../providers/listing_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -40,11 +41,17 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
     final signedIn = ref.watch(accountProvider) != null;
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Hesap Ayarları')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.sm,
+          AppSpacing.page,
+          AppSpacing.xxl,
+        ),
         children: [
           const FieldLabel('Görünüm'),
           SingleChips<ThemeMode>(
@@ -84,9 +91,19 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Anlık bildirimler ilerideki sürümde açılacak.'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xs,
+              AppSpacing.sm,
+              AppSpacing.xs,
+              0,
+            ),
+            child: Text(
+              'Anlık bildirimler ilerideki sürümde açılacak.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
           const FieldLabel('Gizlilik'),
           Card(
@@ -106,9 +123,7 @@ class SettingsScreen extends ConsumerWidget {
                   ListTile(
                     title: Text(
                       'Hesabımı sil',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                      style: TextStyle(color: theme.colorScheme.error),
                     ),
                     onTap: () => _deleteAccount(context, ref),
                   ),

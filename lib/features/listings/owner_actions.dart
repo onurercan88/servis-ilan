@@ -26,6 +26,11 @@ Future<bool> _run(
   }
 }
 
+/// Süreyi uzatma ve yeniden yayınlama yalnızca onaylı ilanda anlamlıdır:
+/// onay bekleyen ya da onaylanmayan ilan henüz yayınlanmamıştır. Düzenleme ve
+/// silme her durumda mümkündür.
+bool canRenew(Listing item) => item.moderation == ModerationStatus.approved;
+
 Future<void> renewListing(BuildContext context, WidgetRef ref, Listing item) {
   final actions = ref.read(listingActionsProvider);
   return _run(

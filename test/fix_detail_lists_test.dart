@@ -437,7 +437,15 @@ void main() {
     for (final listing in own) {
       db.listings[listing.id] = listing;
     }
-    await _pull(tester, find.byType(SingleChildScrollView));
+    // Boş durumun kaydırma alanı (üstteki durum çipleri de yatay bir
+    // SingleChildScrollView'dur; yalnızca boş durumu hedefle).
+    await _pull(
+      tester,
+      find.ancestor(
+        of: find.text('Bu bölümde ilanınız yok'),
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
     expect(find.byType(ListingCard), findsWidgets);
 
     listings.offline = true;

@@ -88,8 +88,9 @@ class ListingInput {
   };
 }
 
-/// Yayındaki ilan. Telefon numarası bilerek yer almaz; ayrı ve yetkili bir
-/// istekle (`revealContact`) alınır.
+/// İlan. Telefon numarası bilerek yer almaz; ayrı ve yetkili bir istekle
+/// (`revealContact`) alınır. Onay beklerken [publishedAt] ve [expiresAt]
+/// yer tutucudur; 14 günlük süre onay anında başlar.
 class Listing {
   const Listing({
     required this.id,
@@ -103,7 +104,12 @@ class Listing {
     this.ownerImageUrl,
     this.status = ListingStatus.published,
     this.isFeatured = false,
-  });
+    this.moderation = ModerationStatus.approved,
+    this.rejectionReason,
+    DateTime? submittedAt,
+    this.reviewedAt,
+    this.reviewedByName,
+  }) : submittedAt = submittedAt ?? createdAt;
 
   factory Listing.fromJson(Map<String, dynamic> json) => Listing(
     id: json['id'] as String,
@@ -116,6 +122,18 @@ class Listing {
     createdAt: DateTime.parse(json['createdAt'] as String),
     publishedAt: DateTime.parse(json['publishedAt'] as String),
     expiresAt: DateTime.parse(json['expiresAt'] as String),
+    // Eski kayıtlarda onay alanları yoktur: onaylı sayılır.
+    moderation: json['moderation'] == null
+        ? ModerationStatus.approved
+        : enumByName(ModerationStatus.values, json['moderation']),
+    rejectionReason: json['rejectionReason'] as String?,
+    submittedAt: json['submittedAt'] == null
+        ? null
+        : DateTime.parse(json['submittedAt'] as String),
+    reviewedAt: json['reviewedAt'] == null
+        ? null
+        : DateTime.parse(json['reviewedAt'] as String),
+    reviewedByName: json['reviewedByName'] as String?,
     content: _contentFromJson(json),
   );
 
@@ -158,6 +176,20 @@ class Listing {
   final ListingStatus status;
   final bool isFeatured;
 
+  /// Yetkili kararı. Yalnızca `approved` ilan herkese açık listelerde görünür.
+  final ModerationStatus moderation;
+
+  /// Yalnızca `rejected` ilanda dolu; ilan sahibine gösterilir.
+  final String? rejectionReason;
+
+  /// En son onaya gönderilme zamanı (yeni ilan ya da düzenlenip yeniden
+  /// gönderilen ilan); yoksa [createdAt].
+  final DateTime submittedAt;
+  final DateTime? reviewedAt;
+
+  /// Kararı veren yetkilinin herkese açık adı ("Ad S.").
+  final String? reviewedByName;
+
   String get title => content.title;
   ListingType get type => content.type;
   ListingDetails get details => content.details;
@@ -171,12 +203,22 @@ class Listing {
     return content.routeNote.isEmpty ? null : content.routeNote;
   }
 
+  /// Onay durumu önceliklidir; onaylanmamış ilanda süre işlemez.
   ListingState stateAt(DateTime now) {
+    switch (moderation) {
+      case ModerationStatus.pending:
+        return ListingState.pending;
+      case ModerationStatus.rejected:
+        return ListingState.rejected;
+      case ModerationStatus.approved:
+        break;
+    }
     if (status == ListingStatus.unpublished) return ListingState.unpublished;
     return expiresAt.isAfter(now) ? ListingState.active : ListingState.expired;
   }
 
-  /// Verilmeyen alanlar korunur; görseli kaldırmak için `() => null`.
+  /// Verilmeyen alanlar korunur; görseli ya da red sebebini kaldırmak için
+  /// `() => null`.
   Listing copyWith({
     ListingInput? content,
     DateTime? publishedAt,
@@ -184,6 +226,11 @@ class Listing {
     ListingStatus? status,
     String? ownerName,
     String? Function()? ownerImageUrl,
+    ModerationStatus? moderation,
+    String? Function()? rejectionReason,
+    DateTime? submittedAt,
+    DateTime? Function()? reviewedAt,
+    String? Function()? reviewedByName,
   }) => Listing(
     id: id,
     ownerId: ownerId,
@@ -196,6 +243,15 @@ class Listing {
     expiresAt: expiresAt ?? this.expiresAt,
     status: status ?? this.status,
     isFeatured: isFeatured,
+    moderation: moderation ?? this.moderation,
+    rejectionReason: rejectionReason != null
+        ? rejectionReason()
+        : this.rejectionReason,
+    submittedAt: submittedAt ?? this.submittedAt,
+    reviewedAt: reviewedAt != null ? reviewedAt() : this.reviewedAt,
+    reviewedByName: reviewedByName != null
+        ? reviewedByName()
+        : this.reviewedByName,
   );
 
   Map<String, dynamic> toJson() => {
@@ -209,6 +265,11 @@ class Listing {
     'createdAt': createdAt.toIso8601String(),
     'publishedAt': publishedAt.toIso8601String(),
     'expiresAt': expiresAt.toIso8601String(),
+    'moderation': moderation.name,
+    'rejectionReason': rejectionReason,
+    'submittedAt': submittedAt.toIso8601String(),
+    'reviewedAt': reviewedAt?.toIso8601String(),
+    'reviewedByName': reviewedByName,
     ...content.toJson(),
   };
 }

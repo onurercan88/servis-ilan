@@ -113,6 +113,11 @@ class ApiClient {
         code: 'forbidden',
       ),
       404 => const AppException('Kayıt bulunamadı.', code: 'not_found'),
+      // Ör. başka bir yetkili ilanı zaten değerlendirmiş.
+      409 => const AppException(
+        'İlan bu işlem için uygun durumda değil.',
+        code: 'invalid_state',
+      ),
       413 => const AppException('Dosya çok büyük.', code: 'too_large'),
       415 => const AppException(
         'Bu dosya türü desteklenmiyor.',

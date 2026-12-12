@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/admin/listing_review_screen.dart';
+import '../../features/admin/moderators_screen.dart';
+import '../../features/admin/pending_listings_screen.dart';
 import '../../features/auth/legal_screen.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/auth/phone_login_screen.dart';
@@ -30,19 +33,36 @@ const _memberOnly = [
   '/notifications',
   '/my-listings',
   '/account/profile',
+  '/yonetim',
 ];
+
+/// Yalnızca yöneticinin açabildiği yönetim yolları.
+const _adminOnly = ['/yonetim/moderatorler'];
 
 const _authPaths = ['/welcome', '/login', '/register', '/otp'];
 
 bool _under(String path, List<String> roots) =>
     roots.any((root) => path == root || path.startsWith('$root/'));
 
+/// Yönetim yollarında oturum sahibinin yetkisine göre yönlendirme. Arayüzdeki
+/// gizleme yerine geçmez; asıl yetki kontrolü sunucudadır.
+String? _staffRedirect(String path, SessionState session) {
+  if (!_under(path, ['/yonetim'])) return null;
+  if (path == '/yonetim') {
+    return session.canModerate ? '/yonetim/onaylar' : '/home';
+  }
+  if (_under(path, _adminOnly)) return session.isAdmin ? null : '/home';
+  return session.canModerate ? null : '/home';
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
   // Yalnızca yönlendirmeyi etkileyen alanlar. Her değişiklikte yenilemek,
   // profil kaydından sonra üstteki sayfanın kapanmasını geri alıyordu.
   ref.listen(
-    sessionProvider.select((s) => (s.isSignedIn, s.isGuest)),
+    sessionProvider.select(
+      (s) => (s.isSignedIn, s.isGuest, s.canModerate, s.isAdmin),
+    ),
     (_, _) => refresh.value++,
   );
 
@@ -68,7 +88,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       final isAuthPath = _under(path, _authPaths);
 
-      if (session.isSignedIn) return isAuthPath ? '/home' : null;
+      if (session.isSignedIn) {
+        return isAuthPath ? '/home' : _staffRedirect(path, session);
+      }
       if (session.isGuest) {
         if (path == '/welcome') return '/home';
         return _under(path, _memberOnly) ? '/login' : null;
@@ -130,6 +152,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/account/profile', (_) => const ProfileEditScreen()),
       page('/account/settings', (_) => const SettingsScreen()),
       page('/account/help', (_) => const HelpScreen()),
+      page('/yonetim/onaylar', (_) => const PendingListingsScreen()),
+      page(
+        '/yonetim/onaylar/:id',
+        (state) => ListingReviewScreen(listingId: state.pathParameters['id']!),
+      ),
+      page('/yonetim/moderatorler', (_) => const ModeratorsScreen()),
     ],
   );
 

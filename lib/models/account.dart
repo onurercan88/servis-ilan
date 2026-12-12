@@ -1,5 +1,6 @@
 import 'company.dart';
 import 'driver_profile.dart';
+import 'enums.dart';
 import 'hostess_profile.dart';
 import 'user.dart';
 
@@ -29,6 +30,24 @@ class Account {
   String get displayName => company?.name ?? user.fullName;
 
   String? get imageUrl => company?.logoUrl ?? user.photoUrl;
+
+  StaffRole get staffRole => user.staffRole;
+
+  /// Moderatör ya da yönetici.
+  bool get isStaff => staffRole.canModerate;
+
+  /// Bekleyen ilanları onaylayıp reddedebilir.
+  bool get canModerate => staffRole.canModerate;
+
+  /// Moderatör atayabilir.
+  bool get isAdmin => staffRole.isAdmin;
+
+  Account withStaffRole(StaffRole role) => Account(
+    user: user.withStaffRole(role),
+    company: company,
+    driver: driver,
+    hostess: hostess,
+  );
 
   Map<String, dynamic> toJson() => {
     'user': user.toJson(),

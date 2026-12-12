@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/favorites_provider.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/listing_card.dart';
+import '../../shared/widgets/tonal.dart';
 
 class FavoritesScreen extends ConsumerWidget {
   const FavoritesScreen({super.key});
@@ -14,18 +16,11 @@ class FavoritesScreen extends ConsumerWidget {
   Widget? _inactiveNote(BuildContext context, Listing listing, DateTime now) {
     final state = listing.stateAt(now);
     if (state == ListingState.active) return null;
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 24),
-        Text(
-          state.label,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.error,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        const SizedBox(height: AppSpacing.md),
+        TonalLabel(state.label, tone: listingStateTone(context, state)),
       ],
     );
   }
@@ -58,13 +53,18 @@ class FavoritesScreen extends ConsumerWidget {
                 )
               : SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.sm,
+                    AppSpacing.page,
+                    AppSpacing.xxl,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final listing in listings)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
                           child: ListingCard(
                             listing,
                             footer: _inactiveNote(context, listing, now),

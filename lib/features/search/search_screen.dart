@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/search_provider.dart';
 import '../../shared/widgets/common.dart';
@@ -90,6 +91,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final filter = ref.watch(searchFilterProvider);
     final results = ref.watch(searchResultsProvider);
     final chips = _chips(filter);
+    final theme = Theme.of(context);
 
     ref.listen(searchFilterProvider, (_, next) {
       if (next.query != _query.text) _query.text = next.query;
@@ -99,9 +101,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('İlan Ara')),
       body: Column(
+        // Az sayıda süzgeç çipi varsa yatay kaydırma alanı içeriği kadar daralıp
+        // ortalanmasın: sol kenarı sonuç sayısı ve kartlarla hizalı kalır.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.xs,
+              AppSpacing.page,
+              AppSpacing.md,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -126,7 +136,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 IconButton.filledTonal(
                   tooltip: 'Filtrele',
                   onPressed: _openFilters,
@@ -142,14 +152,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           if (chips.isNotEmpty)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
               child: Row(
                 children: [
                   for (final (label, remove) in chips)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.only(right: AppSpacing.sm),
+                      // Etkin filtre tonal mavidir: seçili çiple aynı dil.
                       child: InputChip(
                         label: Text(label),
+                        color: WidgetStatePropertyAll(
+                          theme.colorScheme.secondaryContainer,
+                        ),
+                        // Seçili çiple aynı dil: birincil renkli ince çerçeve.
+                        side: BorderSide(color: theme.colorScheme.primary),
+                        labelStyle: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
+                        deleteIconColor: theme.colorScheme.onSecondaryContainer,
                         onDeleted: () => _update(remove()),
                         deleteButtonTooltipMessage: '$label filtresini kaldır',
                       ),
@@ -190,13 +210,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   return ListView.separated(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.page,
+                      AppSpacing.xs,
+                      AppSpacing.page,
+                      AppSpacing.xxl,
+                    ),
                     itemCount: listings.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.md),
                     itemBuilder: (context, index) => index == 0
                         ? Text(
                             '${listings.length} ilan bulundu',
-                            style: Theme.of(context).textTheme.labelLarge,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           )
                         : ListingCard(listings[index - 1]),
                   );

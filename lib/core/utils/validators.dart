@@ -59,3 +59,19 @@ String? validateModelYear(String? value, DateTime now) {
       ? '1980 ile ${now.year + 1} arasında bir yıl girin'
       : null;
 }
+
+/// Red sebebinin (boşluklar kırpıldıktan sonra) uzunluk sınırları.
+const rejectionReasonMinLength = 5;
+const rejectionReasonMaxLength = 300;
+
+/// Hem arayüz hem mock sunucu aynı kuralı kullanır; sunucu da uygulamalıdır.
+String? validateRejectionReason(String? value) {
+  final length = (value ?? '').trim().length;
+  if (length < rejectionReasonMinLength) {
+    return 'Sebep en az $rejectionReasonMinLength karakter olmalı';
+  }
+  if (length > rejectionReasonMaxLength) {
+    return 'Sebep en fazla $rejectionReasonMaxLength karakter olabilir';
+  }
+  return null;
+}

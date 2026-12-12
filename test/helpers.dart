@@ -95,11 +95,19 @@ Future<void> tapOn(WidgetTester tester, Finder finder) async {
 Finder navigationItem(String label) =>
     find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
 
-/// Karşılama ekranından demo hesapla giriş ("Firma", "Şoför", "Hostes").
+/// Karşılama ekranından demo hesapla giriş ("Firma", "Şoför", "Hostes",
+/// "Yönetici", "Moderatör").
 Future<void> login(WidgetTester tester, String demo) async {
   await tapOn(tester, find.text('Giriş Yap'));
   await tapOn(tester, find.text('$demo demo'));
   await tapOn(tester, find.text('Kod Gönder'));
   await tester.enterText(find.byType(TextField).last, AppConfig.mockOtp);
   await tester.pumpAndSettle();
+}
+
+/// Hesabım'dan çıkış yapar; karşılama ekranında biter.
+Future<void> logout(WidgetTester tester) async {
+  await tapOn(tester, navigationItem('Hesabım'));
+  await tapOn(tester, find.text('Çıkış yap'));
+  await tapOn(tester, find.widgetWithText(TextButton, 'Çıkış yap'));
 }

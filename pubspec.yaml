@@ -98,3 +98,11 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+  # Yazı tipi: Nunito (SIL OFL 1.1, lisans assets/fonts/OFL.txt). Tek dosyalık
+  # DEĞİŞKEN font; wght ekseni 200-1000 aralığındadır. Ağırlık eşlemesi
+  # lib/core/theme/app_typography.dart içinde belgelenmiş, test/theme_test.dart ile sınanmıştır.
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-wght.ttf

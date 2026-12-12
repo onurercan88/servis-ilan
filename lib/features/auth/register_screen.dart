@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import '../../models/models.dart';
 import '../../providers/repository_providers.dart';
@@ -92,7 +93,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         // SingleChildScrollView: ekran dışındaki alanlar da doğrulansın.
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            0,
+            AppSpacing.page,
+            AppSpacing.xxl,
+          ),
           child: Form(
             key: _form,
             // İlk gönderimden sonra hata yazıları yazdıkça güncellenir.
@@ -106,9 +112,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ProfileFields(draft: _draft, showErrors: _submitted),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 PhoneField(controller: _phone),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 CheckboxListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
@@ -139,7 +145,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.md),
                 if (_problem != null) FormProblem(_problem!),
                 ValueListenableBuilder(
                   valueListenable: _draft.uploading,

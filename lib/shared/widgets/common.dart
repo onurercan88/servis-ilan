@@ -9,6 +9,9 @@ import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/return_location_provider.dart';
 
+/// Uygulama logosu. Marka geçişi (mavi → lacivert) tema renklerinden bağımsızdır
+/// ve iki temada da aynıdır; köşe yarıçapı logonun boyutuyla orantılıdır
+/// (sabit bir yarıçap küçük logoda daire, büyükte keskin görünürdü).
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 40});
 
@@ -26,8 +29,13 @@ class AppLogo extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [AppColors.blue, AppColors.navy],
         ),
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: BorderRadius.circular(size * 0.32),
+        // Küçük logoda gölge gürültü olur; yalnızca büyüklerde (karşılama,
+        // giriş istemi) yumuşak bir derinlik verilir.
+        boxShadow: size >= 56 ? context.cardShadow : null,
       ),
+      // Beyaz: marka geçişinin (mavi-lacivert) üstünde her iki temada da
+      // okunur; temanın onPrimary'si koyu temada koyu lacivert olurdu.
       child: Icon(
         Icons.airport_shuttle_rounded,
         color: Colors.white,
@@ -76,7 +84,7 @@ class _AsyncViewState<T> extends State<AsyncView<T>> {
       skipError: _loadedKey == widget.dataKey,
       data: widget.builder,
       loading: () => const Padding(
-        padding: EdgeInsets.all(32),
+        padding: EdgeInsets.all(AppSpacing.xxxl),
         child: Center(child: CircularProgressIndicator.adaptive()),
       ),
       error: (error, _) => EmptyState(
@@ -175,30 +183,42 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.all(AppSpacing.xxxl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(height: 12),
+          // Simge yumuşak bir tonal dairenin içinde: boş ekran soğuk değil
+          // sakin görünür. Daire dolgu ile büyür, sabit boyutu yoktur.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Icon(icon, size: 32, color: scheme.onSecondaryContainer),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           Text(
             title,
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium,
           ),
           if (message != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               message!,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],
           if (actionLabel != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.xl),
             FilledButton(onPressed: onAction, child: Text(actionLabel!)),
           ],
         ],
@@ -215,7 +235,7 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 8),
+    padding: const EdgeInsets.only(top: AppSpacing.xxl, bottom: AppSpacing.md),
     child: Row(
       children: [
         Expanded(
@@ -224,7 +244,7 @@ class SectionHeader extends StatelessWidget {
             child: Text(
               title,
               style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+                  ?.copyWith(fontWeight: FontWeight.w800),
             ),
           ),
         ),
@@ -264,14 +284,14 @@ class UserAvatar extends StatelessWidget {
     final image = _image;
     return CircleAvatar(
       radius: radius,
-      backgroundColor: scheme.primary.withValues(alpha: 0.12),
+      backgroundColor: scheme.secondaryContainer,
       foregroundImage: image,
       child: image != null
           ? null
           : Icon(
               isCompany ? Icons.business_rounded : Icons.person_rounded,
               size: radius,
-              color: scheme.primary,
+              color: scheme.onSecondaryContainer,
               semanticLabel: name,
             ),
     );
@@ -290,19 +310,29 @@ class InfoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    // Pastel mavi zemin + koyu mavi yazı (tonal). Durum yalnızca renkle değil
+    // simge ve metinle de verilir.
+    final tone = context.tones.info;
     return Container(
-      padding: const EdgeInsets.all(12),
+      // Yatay dolgu bilerek dar: bilgi yazısı dar ekranda büyük yazı boyutunda
+      // fazladan satıra bölünmesin; cömertlik dikey dolgudan gelir.
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(12),
+        color: tone.container,
+        borderRadius: AppRadius.inputBorder,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: scheme.primary),
+          Icon(icon, size: 20, color: tone.onContainer),
           const SizedBox(width: 10),
-          Expanded(child: Text(text)),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: tone.onContainer),
+            ),
+          ),
         ],
       ),
     );
@@ -363,24 +393,24 @@ class LoginPrompt extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(AppSpacing.xxl),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Center(child: AppLogo(size: 64)),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.xl),
         Text(
           message,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: AppSpacing.xxl),
         FilledButton(
           onPressed: () => _openAuth(context, ref, '/login'),
           child: const Text('Giriş Yap'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.md),
         OutlinedButton(
           onPressed: () => _openAuth(context, ref, '/register'),
           child: const Text('Üye Ol'),
@@ -414,7 +444,12 @@ class _SheetLoginPrompt extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => SafeArea(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xxl,
+        AppSpacing.xs,
+        AppSpacing.xxl,
+        AppSpacing.xxl,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -424,12 +459,12 @@ class _SheetLoginPrompt extends ConsumerWidget {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.xxl),
           FilledButton(
             onPressed: () => _go(context, ref, '/login'),
             child: const Text('Giriş Yap'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           OutlinedButton(
             onPressed: () => _go(context, ref, '/register'),
             child: const Text('Üye Ol'),
@@ -460,23 +495,43 @@ class FormProblem extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Semantics(
-      liveRegion: true,
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget build(BuildContext context) {
+    // Pastel kırmızı zemin + koyu kırmızı yazı (tonal hata etiketi).
+    final tone = context.tones.error;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Semantics(
+        liveRegion: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tone.container,
+            borderRadius: AppRadius.inputBorder,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.md,
+            ),
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: tone.onContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// iOS onay kutusunun varsayılan çerçevesi çok soluk; onay alanları görünsün.
+/// Kalınlık tema onay kutusuyla (2 px) aynıdır.
 BorderSide checkboxSide(BuildContext context, {bool isError = false}) {
   final scheme = Theme.of(context).colorScheme;
-  return BorderSide(color: isError ? scheme.error : scheme.outline, width: 1.5);
+  return BorderSide(color: isError ? scheme.error : scheme.outline, width: 2);
 }
 
 /// Yan yana yerleşimlerin alt alta dizilmesi gereken yazı boyutu.

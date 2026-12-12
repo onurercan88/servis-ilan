@@ -9,6 +9,7 @@ import 'package:servis_ilan/core/utils/validators.dart';
 import 'package:servis_ilan/models/models.dart';
 import 'package:servis_ilan/repositories/mock/mock_account_repositories.dart';
 import 'package:servis_ilan/repositories/mock/mock_listing_repositories.dart';
+import 'package:servis_ilan/repositories/mock/mock_moderation_repository.dart';
 import 'package:servis_ilan/services/key_value_store.dart';
 
 import 'helpers.dart';
@@ -155,28 +156,43 @@ void main() {
       expect(reopened.listings[created.id]?.title, 'Deneme ilanı');
     });
 
-    test('14 gün yayında kalır, yenilenir, yayından kalkar', () async {
-      final database = await openDatabase();
-      await MockAuthRepository(database).login('5000000001', '123456');
-      final repository = MockListingRepository(database);
+    test(
+      'onaylanınca 14 gün yayında kalır, yenilenir, yayından kalkar',
+      () async {
+        final database = await openDatabase();
+        final auth = MockAuthRepository(database);
+        await auth.login('5000000001', '123456');
+        final repository = MockListingRepository(database);
 
-      final created = await repository.create(_input);
-      expect(created.expiresAt, testNow.add(const Duration(days: 14)));
+        final created = await repository.create(_input);
+        expect(created.stateAt(testNow), ListingState.pending);
+        expect(
+          (await repository.latest()).map((l) => l.id),
+          isNot(contains(created.id)),
+        );
+        // Yönetici onaylayınca yayına girer.
+        await auth.login('5000000000', '123456');
+        final approved = await MockModerationRepository(database)
+            .approve(created.id);
+        expect(approved.stateAt(testNow), ListingState.active);
+        expect(approved.expiresAt, testNow.add(const Duration(days: 14)));
+        await auth.login('5000000001', '123456');
 
-      final hidden = await repository.unpublish(created.id);
-      expect(hidden.stateAt(testNow), ListingState.unpublished);
-      expect(
-        (await repository.latest()).map((l) => l.id),
-        isNot(contains(created.id)),
-      );
+        final hidden = await repository.unpublish(created.id);
+        expect(hidden.stateAt(testNow), ListingState.unpublished);
+        expect(
+          (await repository.latest()).map((l) => l.id),
+          isNot(contains(created.id)),
+        );
 
-      final expired = (await repository.mine()).firstWhere(
-        (l) => l.stateAt(testNow) == ListingState.expired,
-      );
-      final renewed = await repository.renew(expired.id);
-      expect(renewed.stateAt(testNow), ListingState.active);
-      expect(renewed.publishedAt, testNow);
-    });
+        final expired = (await repository.mine()).firstWhere(
+          (l) => l.stateAt(testNow) == ListingState.expired,
+        );
+        final renewed = await repository.renew(expired.id);
+        expect(renewed.stateAt(testNow), ListingState.active);
+        expect(renewed.publishedAt, testNow);
+      },
+    );
 
     test('yetki ve kişisel veri kuralları', () async {
       final database = await openDatabase();
@@ -210,6 +226,14 @@ void main() {
       final private = await repository.create(
         _input.copyWith(contact: const ContactPreference()),
       );
+      // Onaylanmamış ilanın numarası hiç alınamaz.
+      await auth.login('5000000003', '123456');
+      await expectLater(
+        repository.revealContact(private.id),
+        _fails('not_found'),
+      );
+      await auth.login('5000000000', '123456');
+      await MockModerationRepository(database).approve(private.id);
       await auth.login('5000000003', '123456');
       await expectLater(
         repository.revealContact(private.id),

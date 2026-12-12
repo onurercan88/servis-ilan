@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
+
 /// Dört sekmeli alt navigasyon.
 class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.shell});
@@ -9,22 +11,29 @@ class MainShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // "İlan Ver" diğerlerinden belirgin.
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    // "İlan Ver" diğerlerinden belirgin: dolu hap. Açık temada yumuşak, renkli
+    // bir gölge taşır; koyu temada gölge yoktur (yüzey rengiyle ayrışır).
+    // 24 simge + 2x20 yatay, 24 + 2x4 dikey dolgu: M3 gösterge hapının (64x32)
+    // boyutudur; seçiliyken gösterge dolu hapın arkasında halka gibi sızmaz.
     Widget publishIcon(bool selected) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
       decoration: BoxDecoration(
         color: scheme.primary,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: 0.35),
-            blurRadius: selected ? 10 : 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: AppRadius.pillBorder,
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: 0.28),
+                  blurRadius: selected ? 16 : 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
-      child: Icon(Icons.add, color: scheme.onPrimary),
+      child: Icon(Icons.add_rounded, color: scheme.onPrimary),
     );
 
     return Scaffold(

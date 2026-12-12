@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/models.dart';
@@ -14,6 +16,14 @@ final notificationsProvider = FutureProvider<List<AppNotification>>((
   if (userId == null) return const [];
   final settings = ref.watch(settingsProvider);
   final all = await ref.watch(notificationRepositoryProvider).list();
+  // Yetki bildirimi geldiyse oturumdaki yetki de güncellenir: başka cihazdan
+  // verilmiş ya da alınmış olabilir.
+  if (ref.mounted &&
+      all.any(
+        (n) => n.type == NotificationType.staffRoleChanged && !n.isRead,
+      )) {
+    unawaited(ref.read(sessionProvider.notifier).refreshAccount());
+  }
   // Kapatılan bildirim türleri listede de gösterilmez.
   return all
       .where(
@@ -22,6 +32,10 @@ final notificationsProvider = FutureProvider<List<AppNotification>>((
           NotificationType.savedSearchMatch => settings.notifyNewListings,
           NotificationType.expiringSoon => settings.notifyExpiry,
           NotificationType.contactReceived => settings.notifyContact,
+          // Karar ve yetki bildirimleri kapatılamaz.
+          NotificationType.listingApproved ||
+          NotificationType.listingRejected ||
+          NotificationType.staffRoleChanged => true,
         },
       )
       .toList();

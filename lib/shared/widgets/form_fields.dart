@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/turkey_locations.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/turkish.dart';
 import 'common.dart';
@@ -15,14 +16,16 @@ class FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 16, bottom: 8),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleSmall
-          ?.copyWith(fontWeight: FontWeight.w700),
-    ),
+    padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.sm),
+    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
   );
 }
+
+/// Çip dizilerinde satır arası boşluk. ChoiceChip/FilterChip'in dokunma alanı
+/// 48 px, görünen hap ise ~36 px'tir; satırlar zaten dikeyde ~12 px aralıkla
+/// durur. Ek boşluk verilirse görünen dikey aralık yatay aralığın (8) 2,5 katına
+/// çıkar ve grup dağınık görünür. Hedefler yine bitişik kalır, çakışmaz.
+const double _chipRunSpacing = 0;
 
 class SingleChips<T> extends StatelessWidget {
   const SingleChips({
@@ -32,6 +35,7 @@ class SingleChips<T> extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.allowClear = false,
+    this.scrollPadding,
   });
 
   final List<T> values;
@@ -40,11 +44,14 @@ class SingleChips<T> extends StatelessWidget {
   final ValueChanged<T?> onChanged;
   final bool allowClear;
 
+  /// Verilirse çipler alt alta sarılmak yerine TEK satırda yatay kayar; dolgu
+  /// kaydırma alanının içine uygulanır (çipler ekran kenarına kadar kayar). Üstte
+  /// sabit duran süzgeç çipleri çok satıra sarılıp listeyi aşağı itmesin diye.
+  final EdgeInsetsGeometry? scrollPadding;
+
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 4,
-    children: [
+  Widget build(BuildContext context) {
+    final chips = [
       for (final value in values)
         ChoiceChip(
           label: Text(labelOf(value)),
@@ -57,8 +64,21 @@ class SingleChips<T> extends StatelessWidget {
             }
           },
         ),
-    ],
-  );
+    ];
+    final padding = scrollPadding;
+    if (padding != null) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: Row(spacing: AppSpacing.sm, children: chips),
+      );
+    }
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: _chipRunSpacing,
+      children: chips,
+    );
+  }
 }
 
 class MultiChips<T> extends StatelessWidget {
@@ -77,8 +97,8 @@ class MultiChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 4,
+    spacing: AppSpacing.sm,
+    runSpacing: _chipRunSpacing,
     children: [
       for (final value in values)
         FilterChip(
@@ -116,7 +136,7 @@ class PickerField extends StatelessWidget {
     button: true,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppRadius.inputBorder,
       child: InputDecorator(
         isEmpty: value == null,
         decoration: InputDecoration(
@@ -196,7 +216,12 @@ class _SelectionSheetState extends State<_SelectionSheet> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    0,
+                    AppSpacing.page,
+                    AppSpacing.sm,
+                  ),
                   child: Column(
                     children: [
                       if (!compact) ...[
@@ -204,7 +229,7 @@ class _SelectionSheetState extends State<_SelectionSheet> {
                           widget.title,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.md),
                       ],
                       TextField(
                         decoration: const InputDecoration(
@@ -218,17 +243,22 @@ class _SelectionSheetState extends State<_SelectionSheet> {
                 ),
                 Expanded(
                   child: ListView.builder(
+                    // Seçili satırın yumuşak zemini ekran kenarına yapışmasın.
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
                       if (!widget.multiple) {
+                        final isSelected = widget.selected.contains(item);
                         return ListTile(
                           title: Text(item),
-                          trailing: widget.selected.contains(item)
-                              ? const Icon(Icons.check)
-                              : null,
+                          // Seçili öğe tema renkleriyle yumuşakça vurgulanır.
+                          selected: isSelected,
+                          trailing: isSelected ? const Icon(Icons.check) : null,
                           onTap: () => Navigator.pop(context, {item}),
                         );
                       }
@@ -249,19 +279,26 @@ class _SelectionSheetState extends State<_SelectionSheet> {
                   SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.page,
+                        AppSpacing.sm,
+                        AppSpacing.page,
+                        AppSpacing.lg,
+                      ),
                       child: Row(
                         children: [
                           TextButton(
                             onPressed: () => setState(_selected.clear),
                             child: const Text('Temizle'),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: FilledButton(
                               onPressed: () =>
                                   Navigator.pop(context, _selected),
-                              child: Text(
+                              // Çok büyük yazıda etiket satırlara bölünmez,
+                              // sığacağı kadar küçülür.
+                              child: ButtonLabel(
                                 _selected.isEmpty
                                     ? 'Tamam'
                                     : 'Tamam (${_selected.length})',
@@ -418,7 +455,12 @@ Future<DateTime?> _showWheel(
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.sm,
+                AppSpacing.page,
+                AppSpacing.lg,
+              ),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(

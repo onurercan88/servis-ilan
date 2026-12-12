@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
@@ -11,6 +12,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/repository_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/tonal.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
@@ -20,7 +22,26 @@ class NotificationsScreen extends ConsumerWidget {
     NotificationType.savedSearchMatch => Icons.manage_search,
     NotificationType.expiringSoon => Icons.hourglass_bottom,
     NotificationType.contactReceived => Icons.call_received,
+    NotificationType.listingApproved => Icons.check_circle_outline,
+    NotificationType.listingRejected => Icons.highlight_off,
+    NotificationType.staffRoleChanged => Icons.admin_panel_settings_outlined,
   };
+
+  /// Bildirim türünün pastel tonu: karar bildirimleri durum tonuyla, diğerleri
+  /// bilgi ya da nötr tonla ayrışır. Anlam yalnızca renkte değildir; simge ve
+  /// başlık yanında durur.
+  static AppTone _tone(BuildContext context, NotificationType type) {
+    final tones = context.tones;
+    return switch (type) {
+      NotificationType.newListing ||
+      NotificationType.savedSearchMatch ||
+      NotificationType.staffRoleChanged => tones.info,
+      NotificationType.expiringSoon => tones.pending,
+      NotificationType.contactReceived => tones.neutral,
+      NotificationType.listingApproved => tones.approved,
+      NotificationType.listingRejected => tones.rejected,
+    };
+  }
 
   Future<void> _open(
     BuildContext context,
@@ -57,6 +78,7 @@ class NotificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final now = ref.watch(clockProvider)();
     final unread = ref.watch(unreadCountProvider);
 
@@ -87,35 +109,58 @@ class NotificationsScreen extends ConsumerWidget {
                   ),
                 )
               : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.sm,
+                    AppSpacing.page,
+                    AppSpacing.xxl,
+                  ),
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.md),
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    return ListTile(
-                      // Nokta ve kalın yazı ekran okuyucuda duyulmaz.
-                      leading: Semantics(
-                        label: item.isRead ? null : 'Okunmadı',
-                        child: Badge(
-                          isLabelVisible: !item.isRead,
-                          smallSize: 10,
-                          child: Icon(_icon(item.type)),
+                    // Okunmuş bildirim düzleşir (gölgesiz, bir ton sönük);
+                    // okunmamış kart yüzeyde yükselir.
+                    return Card(
+                      elevation: item.isRead ? 0 : null,
+                      color: item.isRead ? scheme.surfaceContainerLow : null,
+                      child: ListTile(
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.cardBorder,
                         ),
-                      ),
-                      title: Text(
-                        item.title,
-                        style: TextStyle(
-                          fontWeight: item.isRead
-                              ? FontWeight.w400
-                              : FontWeight.w700,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.xs,
                         ),
+                        // Nokta ve kalın yazı ekran okuyucuda duyulmaz.
+                        leading: Semantics(
+                          label: item.isRead ? null : 'Okunmadı',
+                          child: Badge(
+                            isLabelVisible: !item.isRead,
+                            smallSize: 10,
+                            backgroundColor: scheme.primary,
+                            child: TonalIcon(
+                              _icon(item.type),
+                              tone: _tone(context, item.type),
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          item.title,
+                          style: TextStyle(
+                            fontWeight: item.isRead
+                                ? FontWeight.w600
+                                : FontWeight.w800,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${item.body}\n'
+                          '${formatRelativeDate(item.createdAt, now)}',
+                        ),
+                        isThreeLine: true,
+                        onTap: () => _open(context, ref, item),
                       ),
-                      subtitle: Text(
-                        '${item.body}\n'
-                        '${formatRelativeDate(item.createdAt, now)}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      isThreeLine: true,
-                      onTap: () => _open(context, ref, item),
                     );
                   },
                 ),

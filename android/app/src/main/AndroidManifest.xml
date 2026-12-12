@@ -7,7 +7,7 @@
          Kullanıcı yeni telefonda yeniden giriş yapar. Android 12 ve üstündeki
          cihazdan cihaza aktarımı dataExtractionRules kapatır. -->
     <application
-        android:label="Servis İlan"
+        android:label="Servisçiler"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/common.dart';
 
 /// Taslak metinler. Yayından önce hukuk danışmanınca hazırlanan metinlerle
@@ -55,22 +56,38 @@ class LegalScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPrivacy = document == 'privacy';
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(isPrivacy ? 'Aydınlatma Metni' : 'Kullanım Koşulları'),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.sm,
+            AppSpacing.page,
+            AppSpacing.xxl,
+          ),
           children: [
             const InfoBanner(
               text: 'Bu metin taslaktır; yayın öncesinde güncellenecektir.',
             ),
             for (final (title, body) in isPrivacy ? _privacy : _terms) ...[
-              const SizedBox(height: 20),
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 6),
-              Text(body),
+              const SizedBox(height: AppSpacing.lg),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(body, style: theme.textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ],
         ),

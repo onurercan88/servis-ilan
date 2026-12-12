@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
@@ -158,7 +159,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
   }
 
   Widget _photo(String label) => Padding(
-    padding: const EdgeInsets.only(top: 16),
+    padding: const EdgeInsets.only(top: AppSpacing.xl),
     child: Row(
       children: [
         UserAvatar(
@@ -167,10 +168,10 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
           radius: 32,
           isCompany: draft.role == UserRole.company,
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.lg),
         Expanded(
           child: Wrap(
-            spacing: 4,
+            spacing: AppSpacing.xs,
             children: [
               TextButton.icon(
                 onPressed: draft.uploading.value ? null : _pickPhoto,
@@ -191,7 +192,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
 
   Widget _name(TextEditingController controller, String label, bool full) =>
       Padding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.only(top: AppSpacing.lg),
         child: TextFormField(
           controller: controller,
           textCapitalization: TextCapitalization.words,
@@ -206,7 +207,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
       );
 
   List<Widget> _location() => [
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     ProvinceField(
       value: draft.province,
       errorText: _selectionError(draft.province == null),
@@ -217,7 +218,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
         draft.preferredDistricts = [];
       }),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     DistrictField(
       province: draft.province,
       value: draft.district,
@@ -255,7 +256,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
         selected: draft.vehicleType,
         onChanged: (value) => setState(() => draft.vehicleType = value!),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.lg),
       TextFormField(
         controller: draft.capacity,
         keyboardType: TextInputType.number,
@@ -263,7 +264,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
         decoration: const InputDecoration(labelText: 'Araç kapasitesi (kişi)'),
         validator: validateCapacity,
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.lg),
       TextFormField(
         controller: draft.modelYear,
         keyboardType: TextInputType.number,
@@ -281,9 +282,16 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
       onChanged: (value) => setState(() => draft.licenses = value),
     ),
     if (widget.showErrors && draft.licenses.isEmpty)
-      Text(
-        'En az bir ehliyet sınıfı seçin',
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
+        child: Text(
+          'En az bir ehliyet sınıfı seçin',
+          // Alan hata yazısıyla aynı biçimde (tema errorStyle).
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.error,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
@@ -301,7 +309,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
   ];
 
   List<Widget> _hostess() => [
-    const SizedBox(height: 16),
+    const SizedBox(height: AppSpacing.lg),
     DistrictsField(
       label: 'Çalışmak istediğiniz bölgeler',
       province: draft.province,
@@ -320,7 +328,7 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
             onChanged: (v) => setState(() => draft.startMinute = v),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(
           child: TimeField(
             label: 'Bitiş',

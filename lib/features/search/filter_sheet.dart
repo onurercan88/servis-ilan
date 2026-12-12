@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/search_provider.dart';
 import '../../shared/widgets/form_fields.dart';
@@ -52,6 +53,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     final controller = ref.read(searchFilterProvider.notifier);
     final count = ref.watch(searchResultsProvider).value?.length;
     final update = controller.update;
+    final theme = Theme.of(context);
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -59,10 +61,15 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
         heightFactor: 0.92,
         child: Column(
           children: [
-            Text('Filtreler', style: Theme.of(context).textTheme.titleLarge),
+            Text('Filtreler', style: theme.textTheme.titleLarge),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  AppSpacing.xs,
+                  AppSpacing.page,
+                  AppSpacing.lg,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -80,7 +87,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                       onChanged: (v) =>
                           update(filter.copyWith(province: () => v)),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.md),
                     DistrictsField(
                       province: filter.province,
                       selected: filter.districts,
@@ -141,7 +148,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                                 .copyWith(salaryMin: () => v),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppSpacing.md),
                         _salaryField(
                           _salaryMax,
                           'En çok',
@@ -153,11 +160,13 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       'Ücret filtresi seçilirse ücret belirtmeyen ilanlar '
                       'gösterilmez.',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -166,7 +175,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  AppSpacing.sm,
+                  AppSpacing.page,
+                  AppSpacing.md,
+                ),
                 child: Row(
                   children: [
                     TextButton(
@@ -177,7 +191,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                       },
                       child: const Text('Temizle'),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: FilledButton(
                         onPressed: () => Navigator.pop(context),

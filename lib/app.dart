@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -108,12 +110,13 @@ class _ServisIlanAppState extends ConsumerState<ServisIlanApp> {
   @override
   void initState() {
     super.initState();
-    // API modunda veriler başka cihazlardan da değişir: arka plandan dönünce
-    // yeniden alınır.
+    // API modunda veriler ve yetki başka cihazlardan da değişir: arka plandan
+    // dönünce yeniden alınır.
     _lifecycle = AppLifecycleListener(
       onShow: () {
         if (ref.read(appConfigProvider).useApi) {
           ref.read(dataRevisionProvider.notifier).bump();
+          unawaited(ref.read(sessionProvider.notifier).refreshAccount());
         }
       },
     );

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../providers/listing_providers.dart';
 import '../../providers/notification_provider.dart';
@@ -12,6 +13,7 @@ import '../../providers/settings_provider.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/form_fields.dart';
 import '../../shared/widgets/listing_card.dart';
+import '../../shared/widgets/tonal.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -35,6 +37,7 @@ class HomeScreen extends ConsumerWidget {
   }
 
   Widget _section(
+    BuildContext context,
     WidgetRef ref, {
     required String title,
     required FutureProvider<List<Listing>> provider,
@@ -51,8 +54,13 @@ class HomeScreen extends ConsumerWidget {
         onRetry: () => ref.invalidate(provider),
         builder: (listings) => listings.isEmpty
             ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(emptyText),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Text(
+                  emptyText,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               )
             : ListingColumn(listings),
       ),
@@ -73,57 +81,34 @@ class HomeScreen extends ConsumerWidget {
             return ref.read(latestListingsProvider.future);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.sm,
+              AppSpacing.page,
+              AppSpacing.xxl,
+            ),
             children: [
               Row(
                 children: [
                   const AppLogo(),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           AppConfig.appName,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style: theme.textTheme.titleLarge,
                         ),
-                        InkWell(
+                        const SizedBox(height: AppSpacing.xs),
+                        _CityPicker(
+                          city: city,
                           onTap: () => _pickCity(context, ref),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.place,
-                                  size: 16,
-                                  color: theme.colorScheme.primary,
-                                ),
-                                const SizedBox(width: 2),
-                                Flexible(
-                                  child: Text(
-                                    city,
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.expand_more,
-                                  size: 18,
-                                  color: theme.colorScheme.primary,
-                                  semanticLabel: 'Şehri değiştir',
-                                ),
-                              ],
-                            ),
-                          ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
+                  IconButton.filledTonal(
                     tooltip: 'Bildirimler',
                     onPressed: () => ref.read(sessionProvider).isSignedIn
                         ? context.push('/notifications')
@@ -139,19 +124,20 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.lg),
               _SearchBox(
                 onTap: () {
                   _openSearch(context, ref, const SearchFilter());
                   ref.read(searchFocusRequestProvider.notifier).request();
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.xl),
               _CategoryGrid(
                 onSelected: (type) =>
                     _openSearch(context, ref, SearchFilter(type: type)),
               ),
               _section(
+                context,
                 ref,
                 title: 'Yeni eklenen ilanlar',
                 provider: latestListingsProvider,
@@ -159,6 +145,7 @@ class HomeScreen extends ConsumerWidget {
                 onSeeAll: () => _openSearch(context, ref, const SearchFilter()),
               ),
               _section(
+                context,
                 ref,
                 title: 'Bulunduğun bölgedeki ilanlar',
                 provider: cityListingsProvider,
@@ -168,12 +155,65 @@ class HomeScreen extends ConsumerWidget {
                     _openSearch(context, ref, SearchFilter(province: city)),
               ),
               _section(
+                context,
                 ref,
                 title: 'Öne çıkan ilanlar',
                 provider: featuredListingsProvider,
                 emptyText: 'Öne çıkan ilan bulunmuyor.',
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Şehir seçici: tonal hap. Asgari 44 yükseklik dokunma hedefidir; yazı
+/// büyüyünce hap de büyür.
+class _CityPicker extends StatelessWidget {
+  const _CityPicker({required this.city, required this.onTap});
+
+  final String city;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSecondaryContainer;
+    return Material(
+      color: theme.colorScheme.secondaryContainer,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md + 2,
+              vertical: AppSpacing.xs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.place, size: 16, color: color),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    city,
+                    style: theme.textTheme.labelLarge?.copyWith(color: color),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.expand_more,
+                  size: 18,
+                  color: color,
+                  semanticLabel: 'Şehri değiştir',
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -188,22 +228,28 @@ class _SearchBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Semantics(
       button: true,
       child: Card(
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: AppSpacing.lg,
+            ),
             child: Row(
               children: [
-                Icon(Icons.search, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 10),
+                Icon(Icons.search, color: scheme.primary),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
                     'İlan, ilçe veya güzergâh ara',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -230,13 +276,13 @@ class _CategoryGrid extends StatelessWidget {
       children: [
         for (var start = 0; start < types.length; start += columns)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = start; i < start + columns; i++) ...[
-                    if (i > start) const SizedBox(width: 8),
+                    if (i > start) const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: i < types.length
                           ? _CategoryTile(
@@ -263,22 +309,27 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = listingTypeColor(context, type);
     return Card(
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.lg,
+          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(listingTypeIcon(type), color: color, size: 30),
-              const SizedBox(height: 8),
+              TonalIcon(
+                listingTypeIcon(type),
+                tone: listingTypeTone(context, type),
+                iconSize: 28,
+              ),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 type.label,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.labelMedium,
               ),
             ],
           ),

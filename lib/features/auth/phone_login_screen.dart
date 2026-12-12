@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/repository_providers.dart';
@@ -27,6 +28,8 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
     ('Firma', '500 000 00 01'),
     ('Şoför', '500 000 00 02'),
     ('Hostes', '500 000 00 03'),
+    ('Yönetici', '500 000 00 00'),
+    ('Moderatör', '500 000 00 04'),
   ];
 
   @override
@@ -63,7 +66,12 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
               ? AutovalidateMode.onUserInteraction
               : AutovalidateMode.disabled,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.lg,
+              AppSpacing.page,
+              AppSpacing.xxl,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -72,27 +80,29 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
                   'gönderelim.',
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.xxl),
                 PhoneField(controller: _phone, onSubmitted: _submit),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.xl),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: const Text('Kod Gönder'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 TextButton(
                   onPressed: () => context.pushReplacement('/register'),
                   child: const Text('Hesabınız yok mu? Üye olun'),
                 ),
                 if (isMock) ...[
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xxl),
                   const InfoBanner(
                     text:
                         'Deneme modu: hazır hesaplardan birini seçebilirsiniz.',
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.md),
                   Wrap(
-                    spacing: 8,
+                    spacing: AppSpacing.sm,
+                    // Çipin 48 px dokunma alanı satırlar arasına zaten pay verir.
+                    runSpacing: 0,
                     children: [
                       for (final (label, phone) in _demoAccounts)
                         ActionChip(

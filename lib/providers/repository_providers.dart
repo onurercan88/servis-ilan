@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../repositories/api/api_account_repositories.dart';
 import '../repositories/api/api_listing_repositories.dart';
+import '../repositories/api/api_moderation_repository.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/company_repository.dart';
 import '../repositories/favorites_repository.dart';
@@ -9,6 +10,8 @@ import '../repositories/file_upload_repository.dart';
 import '../repositories/listing_repository.dart';
 import '../repositories/mock/mock_account_repositories.dart';
 import '../repositories/mock/mock_listing_repositories.dart';
+import '../repositories/mock/mock_moderation_repository.dart';
+import '../repositories/moderation_repository.dart';
 import '../repositories/notification_repository.dart';
 import '../repositories/search_repository.dart';
 import '../repositories/user_repository.dart';
@@ -63,4 +66,10 @@ final fileUploadRepositoryProvider = Provider<FileUploadRepository>(
   (ref) => _useApi(ref)
       ? ApiFileUploadRepository(ref.watch(apiClientProvider))
       : MockFileUploadRepository(ref.watch(mockDatabaseProvider)),
+);
+
+final moderationRepositoryProvider = Provider<ModerationRepository>(
+  (ref) => _useApi(ref)
+      ? ApiModerationRepository(ref.watch(apiClientProvider))
+      : MockModerationRepository(ref.watch(mockDatabaseProvider)),
 );

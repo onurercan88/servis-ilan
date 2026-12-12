@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/errors/app_exception.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/models.dart';
 import '../../../providers/core_providers.dart';
@@ -12,6 +13,7 @@ import '../../../providers/session_provider.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/listing_card.dart';
 import '../listing_info.dart';
+import '../../../shared/widgets/tonal.dart';
 import 'listing_draft.dart';
 import 'listing_form.dart';
 
@@ -99,6 +101,58 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   bool get _editing => widget.listing != null;
   int get _firstStep => _editing ? 1 : 0;
 
+  /// Yöneticinin ilanı onaya gitmeden yayınlanır.
+  bool get _autoApproved => widget.account.isAdmin;
+
+  /// Düzenlenen ilanın kaydedilmeden önceki onay durumu.
+  ModerationStatus? get _wasModeration => widget.listing?.moderation;
+
+  String get _submitLabel {
+    if (_autoApproved) return _editing ? 'Kaydet' : 'Yayınla';
+    if (!_editing) return 'Onaya gönder';
+    return _wasModeration == ModerationStatus.rejected
+        ? 'Yeniden gönder'
+        : 'Kaydet';
+  }
+
+  /// Önizlemede, göndermenin ne olacağını anlatan not.
+  String get _reviewNote {
+    final days = AppConfig.listingLifetime.inDays;
+    if (_autoApproved) return 'İlanınız doğrudan yayınlanır.';
+    return switch (_wasModeration) {
+      null =>
+        'Gönderdikten sonra ekibimiz ilanınızı inceler. Onaylanınca yayına '
+            'girer ve $days gün görünür.',
+      ModerationStatus.approved =>
+        'Kaydettiğinizde ilanınız yeniden incelenir. Onaylanana kadar '
+            'yayında görünmez.',
+      ModerationStatus.rejected =>
+        'Yeniden gönderdiğinizde ekibimiz ilanınızı tekrar inceler. '
+            'Onaylanınca yayına girer ve $days gün görünür.',
+      ModerationStatus.pending =>
+        'İlanınız şu an inceleniyor. Yaptığınız değişiklikler de '
+            'incelemede görülür.',
+    };
+  }
+
+  /// Kayıttan dönen ilanın durumuna göre gösterilen ileti. [was]: kayıttan
+  /// önceki onay durumu (kayıt sonrası ilan yenilenip değişebilir).
+  String _savedMessage(Listing saved, ModerationStatus? was) {
+    if (saved.moderation != ModerationStatus.pending) {
+      return _editing
+          ? 'İlanınız güncellendi.'
+          : 'İlanınız yayında. '
+                '${AppConfig.listingLifetime.inDays} gün görünecek.';
+    }
+    if (!_editing) return 'İlanınız onaya gönderildi.';
+    return switch (was) {
+      ModerationStatus.approved =>
+        'Değişiklikler kaydedildi. İlanınız yeniden onaya gönderildi.',
+      ModerationStatus.rejected => 'İlanınız yeniden onaya gönderildi.',
+      _ => 'İlanınız güncellendi.',
+    };
+  }
+
   @override
   void initState() {
     super.initState();
@@ -177,14 +231,15 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
         title: 'Telefonunuz paylaşılmayacak',
         message:
             'İletişim onayı vermediğiniz için kimse size ulaşamaz. Yine de '
-            'yayınlansın mı?',
-        confirmLabel: 'Yine de yayınla',
+            '${_autoApproved ? 'yayınlansın mı?' : 'onaya gönderilsin mi?'}',
+        confirmLabel: _autoApproved ? 'Yine de yayınla' : 'Yine de gönder',
       );
       if (!proceed || !mounted) return;
     }
     final router = GoRouter.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final actions = ref.read(listingActionsProvider);
+    final was = _wasModeration;
     setState(() => _busy = true);
     try {
       final saved = await actions.save(
@@ -192,14 +247,7 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
         id: widget.listing?.id,
       );
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            _editing
-                ? 'İlanınız güncellendi.'
-                : 'İlanınız yayında. '
-                      '${AppConfig.listingLifetime.inDays} gün görünecek.',
-          ),
-        ),
+        SnackBar(content: Text(_savedMessage(saved, was))),
       );
       if (_editing) {
         router.pop();
@@ -218,21 +266,26 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   }
 
   Widget _typeStep() => ListView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.page,
+      AppSpacing.sm,
+      AppSpacing.page,
+      AppSpacing.xxl,
+    ),
     children: [
       for (final type in ListingType.allowedFor(widget.account.user.role))
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
           child: Card(
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 10,
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
               ),
-              leading: Icon(
+              leading: TonalIcon(
                 listingTypeIcon(type),
-                size: 32,
-                color: listingTypeColor(context, type),
+                tone: listingTypeTone(context, type),
+                iconSize: 28,
               ),
               title: Text(
                 type.label,
@@ -252,7 +305,12 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   Widget _detailStep() => SingleChildScrollView(
     key: const ValueKey('details'),
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.page,
+      0,
+      AppSpacing.page,
+      AppSpacing.xxl,
+    ),
     child: Form(
       key: _form,
       autovalidateMode: _problem != null
@@ -280,19 +338,27 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
 
     return SingleChildScrollView(
       key: const ValueKey('preview'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        0,
+        AppSpacing.page,
+        AppSpacing.xxl,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const InfoBanner(text: 'İlanınız aşağıdaki gibi görünecek.'),
-          const SizedBox(height: 12),
+          InfoBanner(text: 'İlanınız aşağıdaki gibi görünecek. $_reviewNote'),
+          const SizedBox(height: AppSpacing.lg),
           ListingCard(preview, onTap: () {}),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.xl),
           Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.shield_outlined),
+                  leading: TonalIcon(
+                    Icons.shield_outlined,
+                    tone: context.tones.info,
+                  ),
                   title: const Text('İletişim onayı'),
                   subtitle: Text(
                     '$phone numaranız yalnızca giriş yapan üyelere ve '
@@ -326,51 +392,43 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   Widget? _bottomBar() {
     if (_step == 0) return null;
     final isPreview = _step == 2;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          8 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_problem != null) FormProblem(_problem!),
-            Row(
-              children: [
-                if (_step > _firstStep) ...[
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy ? null : () => _goTo(_step - 1),
-                      child: ButtonLabel(isPreview ? 'Düzenle' : 'Geri'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
+    return SoftBottomBar(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.md,
+        AppSpacing.page,
+        AppSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_problem != null) FormProblem(_problem!),
+          Row(
+            children: [
+              if (_step > _firstStep) ...[
                 Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : isPreview
-                        ? _publish
-                        : _continue,
-                    child: ButtonLabel(
-                      !isPreview
-                          ? 'Devam'
-                          : _editing
-                          ? 'Kaydet'
-                          : 'Yayınla',
-                    ),
+                  child: OutlinedButton(
+                    onPressed: _busy ? null : () => _goTo(_step - 1),
+                    child: ButtonLabel(isPreview ? 'Düzenle' : 'Geri'),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.md),
               ],
-            ),
-          ],
-        ),
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : isPreview
+                      ? _publish
+                      : _continue,
+                  child: ButtonLabel(isPreview ? _submitLabel : 'Devam'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -386,19 +444,30 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
       appBar: AppBar(
         title: Text(_editing ? 'İlanı Düzenle' : 'İlan Ver'),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(value: (_step + 1) / 3),
+          // Tema, ilerleme çubuğunu 6 px yapar; yanlarda sayfa boşluğu kalır.
+          preferredSize: const Size.fromHeight(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: LinearProgressIndicator(value: (_step + 1) / 3),
+          ),
         ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.lg,
+              AppSpacing.page,
+              AppSpacing.md,
+            ),
             child: Text(
               'Adım ${_step + 1}/3 · ${_titles[_step]}'
               '${_step > 0 ? ' · ${_draft.type!.label}' : ''}',
-              style: Theme.of(context).textTheme.labelLarge,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           Expanded(

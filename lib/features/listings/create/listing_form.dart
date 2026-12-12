@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/validators.dart';
 import '../../../models/models.dart';
 import '../../../providers/core_providers.dart';
@@ -21,7 +22,7 @@ class ListingFormFields extends ConsumerStatefulWidget {
 class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
   ListingDraft get draft => widget.draft;
 
-  static const _gap = SizedBox(height: 12);
+  static const _gap = SizedBox(height: AppSpacing.md);
 
   Widget _number(
     TextEditingController controller,
@@ -150,7 +151,7 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
             onChanged: (v) => setState(() => draft.startMinute = v),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(
           child: TimeField(
             label: 'Bitiş saati',
@@ -217,7 +218,7 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(child: _number(draft.salaryMin, 'En az', suffix: 'TL')),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(
           child: _number(
             draft.salaryMax,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../shared/widgets/common.dart';
@@ -105,14 +106,16 @@ class ListingInfo extends StatelessWidget {
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
             child: Column(
               children: [
                 for (final (index, (label, value)) in rows.indexed) ...[
                   if (index > 0) const Divider(),
                   MergeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md + 2,
+                      ),
                       child: _DetailRow(label: label, value: value),
                     ),
                   ),
@@ -122,16 +125,16 @@ class ListingInfo extends StatelessWidget {
           ),
         ),
         if (description.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(AppSpacing.xl),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Açıklama', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 6),
-                  Text(description),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(description, style: theme.textTheme.bodyLarge),
                 ],
               ),
             ),
@@ -172,7 +175,7 @@ class _DetailRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(flex: 2, child: name),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(flex: 3, child: content),
       ],
     );

@@ -96,9 +96,38 @@ String workDaysLabel(Iterable<WorkDay> days) {
 
 enum ListingStatus { published, unpublished }
 
-/// Yayın durumu ve süreye göre hesaplanan durum.
+/// Yetkililerin ilan üzerindeki kararı. Yeni ilan `pending` başlar; yalnızca
+/// `approved` ilan herkese açık listelerde görünür.
+enum ModerationStatus {
+  pending('Onay bekliyor'),
+  approved('Onaylandı'),
+  rejected('Onaylanmadı');
+
+  const ModerationStatus(this.label);
+  final String label;
+}
+
+/// Hesabın yönetim yetkisi. Ayrı bir hesap türü değildir: firma, şoför ya da
+/// hostes hesabına bağlı ek yetkidir. `admin` yalnızca sunucuda atanır;
+/// arayüzden yalnızca `moderator` verilip alınır.
+enum StaffRole {
+  none,
+  moderator,
+  admin;
+
+  /// İlan onaylayıp reddedebilir.
+  bool get canModerate => this == moderator || this == admin;
+
+  /// Moderatör yetkisi verip alabilir.
+  bool get isAdmin => this == admin;
+}
+
+/// Onay durumu, yayın durumu ve süreye göre hesaplanan durum. Onay durumu
+/// önceliklidir: onaylanmamış ilan için yayın durumu ve süre hesaba katılmaz.
 enum ListingState {
   active('Yayında'),
+  pending('Onay bekliyor'),
+  rejected('Onaylanmadı'),
   expired('Süresi doldu'),
   unpublished('Yayından kaldırıldı');
 
@@ -111,6 +140,9 @@ enum NotificationType {
   savedSearchMatch,
   expiringSoon,
   contactReceived,
+  listingApproved,
+  listingRejected,
+  staffRoleChanged,
 }
 
 enum ReportReason {

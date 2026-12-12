@@ -20,7 +20,7 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.50.3'
-  BUNDLE_ID: com.servisilan.servisIlan
+  BUNDLE_ID: com.serviscilerburada.app
 
 jobs:
   # Ucuz Linux makinesinde önce analiz ve test: hata varsa macOS süresi harcanmaz.

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
@@ -18,13 +20,39 @@ List<Listing> _activeNewestFirst(MockDatabase db) {
 List<Listing> _take(Iterable<Listing> items, int? limit) =>
     limit == null ? items.toList() : items.take(limit).toList();
 
+/// İlanı onaylı hale getirir ve 14 günlük süreyi [now]'dan başlatır.
+/// [reviewer] boşsa (yönetici ilanı) karar bilgisi yazılmaz.
+Listing approvedAt(Listing listing, DateTime now, {String? reviewer}) =>
+    listing.copyWith(
+      moderation: ModerationStatus.approved,
+      publishedAt: now,
+      expiresAt: now.add(AppConfig.listingLifetime),
+      rejectionReason: () => null,
+      reviewedAt: () => reviewer == null ? null : now,
+      reviewedByName: () => reviewer,
+    );
+
+bool _sameContent(ListingInput a, ListingInput b) =>
+    jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+
 class MockListingRepository implements ListingRepository {
   MockListingRepository(this.db);
 
   final MockDatabase db;
 
   @override
-  Future<Listing?> getById(String id) => db.run(() => db.listings[id]);
+  Future<Listing?> getById(String id) => db.run(() {
+    final listing = db.listings[id];
+    if (listing == null || listing.moderation == ModerationStatus.approved) {
+      return listing;
+    }
+    // Onaylanmamış ilanı yalnızca sahibi ve yetkililer görür.
+    final viewer = db.viewer;
+    final allowed =
+        viewer != null &&
+        (viewer.user.id == listing.ownerId || viewer.canModerate);
+    return allowed ? listing : null;
+  });
 
   @override
   Future<List<Listing>> latest({int? limit}) =>
@@ -87,7 +115,8 @@ class MockListingRepository implements ListingRepository {
     final account = db.currentAccount;
     _checkAllowed(account, input.type);
     final now = db.clock();
-    final listing = Listing(
+    // Onay beklerken süre işlemez: tarihler onay anında yeniden yazılır.
+    final submitted = Listing(
       id: db.nextId('l'),
       ownerId: account.user.id,
       ownerName: account.company?.name ?? account.user.publicName,
@@ -97,7 +126,10 @@ class MockListingRepository implements ListingRepository {
       createdAt: now,
       publishedAt: now,
       expiresAt: now.add(AppConfig.listingLifetime),
+      moderation: ModerationStatus.pending,
     );
+    // Yöneticinin ilanı doğrudan yayınlanır.
+    final listing = account.isAdmin ? approvedAt(submitted, now) : submitted;
     db.listings[listing.id] = listing;
     return listing;
   });
@@ -108,7 +140,29 @@ class MockListingRepository implements ListingRepository {
     if (listing.type != input.type) {
       throw const AppException('İlan türü değiştirilemez.');
     }
-    return db.listings[id] = listing.copyWith(content: input);
+    final now = db.clock();
+    if (db.currentAccount.isAdmin) {
+      final edited = listing.copyWith(content: input);
+      return db.listings[id] = listing.moderation == ModerationStatus.approved
+          ? edited
+          : approvedAt(edited, now);
+    }
+    // İçerik değişmediyse onay durumu korunur; reddedilmiş ilan ise değişmese
+    // de yeniden gönderilebilir.
+    if (listing.moderation != ModerationStatus.rejected &&
+        _sameContent(listing.content, input)) {
+      return listing;
+    }
+    // Düzenleme (ya da yeniden gönderme) ilanı yeniden onaya yollar.
+    return db.listings[id] = listing.copyWith(
+      content: input,
+      status: ListingStatus.published,
+      moderation: ModerationStatus.pending,
+      rejectionReason: () => null,
+      reviewedAt: () => null,
+      reviewedByName: () => null,
+      submittedAt: now,
+    );
   });
 
   @override
@@ -130,6 +184,21 @@ class MockListingRepository implements ListingRepository {
   @override
   Future<Listing> renew(String id) => db.write(() {
     final listing = _owned(id);
+    switch (listing.moderation) {
+      case ModerationStatus.pending:
+        throw const AppException(
+          'İlan onay beklerken süresi uzatılamaz.',
+          code: 'invalid_state',
+        );
+      case ModerationStatus.rejected:
+        throw const AppException(
+          'Onaylanmayan ilanın süresi uzatılamaz. '
+          'İlanı düzenleyip yeniden gönderin.',
+          code: 'invalid_state',
+        );
+      case ModerationStatus.approved:
+        break;
+    }
     final now = db.clock();
     // Süre bitmeden yenilemede sıralama değişmez; yeniden yayınlamada
     // ilan listenin başına döner.
@@ -215,9 +284,19 @@ class MockFavoritesRepository implements FavoritesRepository {
   @override
   Future<Set<String>> favoriteIds() => db.run(() => {..._ids});
 
+  /// Süresi dolan ve yayından kaldırılan ilanlar durum etiketiyle gelir;
+  /// onaylanmamış ilan hiç gelmez.
   @override
-  Future<List<Listing>> favorites() =>
-      db.run(() => [for (final id in _ids) ?db.listings[id]]);
+  Future<List<Listing>> favorites() => db.run(
+    () => [
+      for (final id in _ids)
+        ?switch (db.listings[id]) {
+          final listing? when listing.moderation == ModerationStatus.approved =>
+            listing,
+          _ => null,
+        },
+    ],
+  );
 
   @override
   Future<void> setFavorite(String listingId, {required bool isFavorite}) =>

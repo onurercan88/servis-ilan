@@ -14,6 +14,8 @@ import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/listing_card.dart';
 import '../listing_info.dart';
 import '../owner_actions.dart';
+import '../../../shared/widgets/tonal.dart';
+import 'moderation_band.dart';
 import 'report_sheet.dart';
 
 class ListingDetailScreen extends ConsumerStatefulWidget {
@@ -121,7 +123,10 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     final companyId = listing.companyId;
     return Card(
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xs,
+        ),
         leading: UserAvatar(
           name: listing.ownerName,
           imageUrl: listing.ownerImageUrl,
@@ -159,19 +164,18 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
             child: const Text('Numarayı göster'),
           )
         : null;
-    // Büyük yazıda yandaki düğme metne yer bırakmaz: açıklamanın altına alınır.
-    final stacked = isLargeText(context);
+    // Yandaki düğme açıklamaya yer bırakmaz (Nunito ile telefon genişliğinde
+    // açıklama dört dar satıra bölünürdü): düğme her zaman açıklamanın altında.
     return Card(
       child: ListTile(
-        leading: const Icon(Icons.shield_outlined),
+        leading: TonalIcon(Icons.shield_outlined, tone: context.tones.info),
         title: Text(phone == null ? 'Telefon gizli' : formatPhone(phone)),
-        subtitle: stacked && button != null
+        subtitle: button != null
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [explanation, button],
               )
             : explanation,
-        trailing: stacked ? null : button,
       ),
     );
   }
@@ -180,62 +184,79 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     final preference = listing.content.contact;
     final isFavorite =
         ref.watch(favoriteIdsProvider).value?.contains(listing.id) ?? false;
-    return _BottomBar(
-      children: [
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: active && preference.allowCall ? _call : null,
-            icon: const Icon(Icons.call),
-            label: const ButtonLabel('Ara'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.whatsApp,
-              foregroundColor: Colors.white,
+    // Favori: pastel hata zemini üstüne koyu kalp (renk + dolu/boş kalp).
+    final heart = context.tones.error;
+    return SoftBottomBar(
+      child: Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: active && preference.allowCall ? _call : null,
+              icon: const Icon(Icons.call),
+              label: const ButtonLabel('Ara'),
             ),
-            onPressed: active && preference.allowWhatsApp
-                ? () => _whatsApp(listing)
-                : null,
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: const ButtonLabel('WhatsApp'),
           ),
-        ),
-        const SizedBox(width: 8),
-        IconButton.outlined(
-          tooltip: isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
-          iconSize: 28,
-          onPressed: _toggleFavorite,
-          // isSelected verilmez: seçili biçimi düğmeyi siyaha boyuyor.
-          icon: Icon(
-            isFavorite ? Icons.favorite : Icons.favorite_border,
-            color: isFavorite ? Theme.of(context).colorScheme.error : null,
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.whatsApp,
+                foregroundColor: AppColors.onWhatsApp,
+              ),
+              onPressed: active && preference.allowWhatsApp
+                  ? () => _whatsApp(listing)
+                  : null,
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const ButtonLabel('WhatsApp'),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: AppSpacing.sm),
+          IconButton.filledTonal(
+            tooltip: isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
+            iconSize: 28,
+            // Düğme, yanındaki hap düğmelerle aynı asgari yüksekliktedir.
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(52),
+              backgroundColor: isFavorite ? heart.container : null,
+              foregroundColor: isFavorite ? heart.onContainer : null,
+            ),
+            onPressed: _toggleFavorite,
+            // isSelected verilmez: seçili biçimi düğmeyi siyaha boyuyor.
+            icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _ownerBar(Listing listing, ListingState state) {
-    final active = state == ListingState.active;
-    return _BottomBar(
-      children: [
-        Expanded(
-          child: OutlinedButton(
-            onPressed: () => context.push('/listing/${listing.id}/edit'),
-            child: const ButtonLabel('Düzenle'),
+  Widget? _ownerBar(Listing listing, ListingState state) {
+    // Onaylanmayan ilanda "Düzenle ve yeniden gönder" durum bandındadır.
+    if (state == ListingState.rejected) return null;
+    final edit = Expanded(
+      child: OutlinedButton(
+        onPressed: () => context.push('/listing/${listing.id}/edit'),
+        child: const ButtonLabel('Düzenle'),
+      ),
+    );
+    // Süre uzatma ve yeniden yayınlama yalnızca onaylı ilanda anlamlıdır.
+    if (!canRenew(listing)) return SoftBottomBar(child: Row(children: [edit]));
+    return SoftBottomBar(
+      child: Row(
+        children: [
+          edit,
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: FilledButton(
+              onPressed: () => renewListing(context, ref, listing),
+              child: ButtonLabel(
+                state == ListingState.active
+                    ? 'Süreyi uzat'
+                    : 'Yeniden yayınla',
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: FilledButton(
-            onPressed: () => renewListing(context, ref, listing),
-            child: ButtonLabel(active ? 'Süreyi uzat' : 'Yeniden yayınla'),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -248,6 +269,10 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     final isOwner = listing != null && listing.ownerId == account?.user.id;
     final state = listing?.stateAt(now);
     final active = state == ListingState.active;
+    // Onay bekleyen ve onaylanmayan ilan herkese açık değildir: iletişim,
+    // favori ve şikâyet eylemleri gösterilmez.
+    final moderated =
+        listing != null && listing.moderation != ModerationStatus.approved;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -284,42 +309,54 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
             );
           }
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.xs,
+              AppSpacing.page,
+              AppSpacing.xxl,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!active) ...[
+                if (moderated) ...[
+                  ModerationBand(
+                    listing: item,
+                    isOwner: isOwner,
+                    onResubmit: () => context.push('/listing/${item.id}/edit'),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ] else if (!active) ...[
                   InfoBanner(
                     icon: Icons.warning_amber_rounded,
                     text: 'Bu ilan yayında değil: ${state!.label}.',
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TypeBadge(item.type),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  item.title,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+                const SizedBox(height: AppSpacing.md),
+                Text(item.title, style: theme.textTheme.headlineSmall),
+                // Onay beklerken yayın ve bitiş tarihi yoktur.
+                if (!moderated) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Yayın tarihi: ${formatDate(item.publishedAt)}'
+                    '${isOwner ? ' · Bitiş: ${formatDate(item.expiresAt)}' : ''}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Yayın tarihi: ${formatDate(item.publishedAt)}'
-                  '${isOwner ? ' · Bitiş: ${formatDate(item.expiresAt)}' : ''}',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 14),
+                ],
+                const SizedBox(height: AppSpacing.lg),
                 _ownerCard(item),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 ListingInfo(item),
-                if (!isOwner) ...[
-                  const SizedBox(height: 12),
+                if (!isOwner && !moderated) ...[
+                  const SizedBox(height: AppSpacing.md),
                   _phoneCard(item, active),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   TextButton.icon(
                     onPressed: () => account == null
                         ? showLoginSheet(
@@ -340,26 +377,9 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
           ? null
           : isOwner
           ? _ownerBar(listing, state!)
+          : moderated
+          ? null
           : _contactBar(listing, active),
     );
   }
-}
-
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surface,
-    elevation: 8,
-    child: SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: Row(children: children),
-      ),
-    ),
-  );
 }

@@ -1,4 +1,4 @@
-package com.servisilan.servis_ilan
+package com.serviscilerburada.app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../providers/listing_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/listing_card.dart';
@@ -31,28 +32,41 @@ class CompanyProfileScreen extends ConsumerWidget {
             );
           }
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.sm,
+              AppSpacing.page,
+              AppSpacing.xxl,
+            ),
             children: [
-              Center(
-                child: UserAvatar(
-                  name: company.name,
-                  imageUrl: company.logoUrl,
-                  radius: 44,
-                  isCompany: true,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xxl),
+                  child: Column(
+                    children: [
+                      UserAvatar(
+                        name: company.name,
+                        imageUrl: company.logoUrl,
+                        radius: 44,
+                        isCompany: true,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        company.name,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        '${company.province} / ${company.district}',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                company.name,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${company.province} / ${company.district}',
-                textAlign: TextAlign.center,
               ),
               const SectionHeader('Yayındaki ilanlar'),
               AsyncView(

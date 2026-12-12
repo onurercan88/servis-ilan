@@ -9,6 +9,10 @@ import 'mock_database.dart';
 /// - Firma:  500 000 00 01
 /// - Şoför:  500 000 00 02
 /// - Hostes: 500 000 00 03
+/// - Yönetici (admin): 500 000 00 00
+/// - Moderatör (hostes): 500 000 00 04
+///
+/// Doğrulama kodu hepsinde 123456.
 void seedDatabase(MockDatabase db) {
   final now = db.clock();
   DateTime ago(int days, [int hours = 2]) =>
@@ -501,6 +505,228 @@ void seedDatabase(MockDatabase db) {
     seedNotifications(db, userId);
   }
   db.favorites['u-driver'] = {'l-1'};
+
+  seedModerationDemo(db);
+}
+
+/// Yönetici demo hesabının kimliği; yoksa eski kayıtlara demo veri eklenir.
+const demoAdminId = 'u-admin';
+
+/// İlan onayı demosu: yönetici ve moderatör hesapları, onay bekleyen üç ilan ve
+/// sahibine red sebebiyle bildirilmiş bir ilan. Eksik olanı ekler; olanı
+/// değiştirmez, bu yüzden onay özelliğinden önce kaydedilmiş veriye de
+/// uygulanabilir.
+///
+/// Bekleyen ilanlar Firma demo (…01), Murat Şahin ve Ayşe Arslan hesaplarındadır;
+/// reddedilen ilan ve bildirimi Şoför demo (…02) hesabındadır. Hostes demo
+/// (…03) ilanları değişmez.
+void seedModerationDemo(MockDatabase db) {
+  final now = db.clock();
+  Duration ago({int days = 0, int hours = 0}) =>
+      Duration(days: days, hours: hours);
+  int at(int hour, [int minute = 0]) => hour * 60 + minute;
+
+  // Yönetici: firma türünde, kendi profiliyle.
+  if (db.accountByPhone('5000000000') == null) {
+    db.accounts[demoAdminId] = Account(
+      user: User(
+        id: demoAdminId,
+        role: UserRole.company,
+        fullName: 'Yönetici',
+        phone: '5000000000',
+        province: 'İstanbul',
+        district: 'Şişli',
+        createdAt: now.subtract(ago(days: 120)),
+        staffRole: StaffRole.admin,
+      ),
+      company: const Company(
+        id: 'c-$demoAdminId',
+        name: 'Servisçiler Burada Yönetimi',
+        contactName: 'Yönetici',
+        province: 'İstanbul',
+        district: 'Şişli',
+      ),
+    );
+  }
+
+  // Moderatör: hostes hesabı.
+  const moderatorId = 'u-moderator';
+  if (db.accountByPhone('5000000004') == null) {
+    db.accounts[moderatorId] = Account(
+      user: User(
+        id: moderatorId,
+        role: UserRole.hostess,
+        fullName: 'Zeynep Aksoy',
+        phone: '5000000004',
+        province: 'İstanbul',
+        district: 'Üsküdar',
+        createdAt: now.subtract(ago(days: 75)),
+        staffRole: StaffRole.moderator,
+      ),
+      hostess: HostessProfile(
+        preferredArea: const ServiceArea(
+          province: 'İstanbul',
+          districts: ['Üsküdar'],
+        ),
+        experience: Experience.threeToFive,
+        startMinute: at(6, 30),
+        endMinute: at(17, 30),
+      ),
+    );
+    (db.notifications[moderatorId] ??= []).add(
+      AppNotification(
+        id: 'n-$moderatorId-role',
+        type: NotificationType.staffRoleChanged,
+        title: 'Moderatör yetkisi verildi',
+        body:
+            'Artık bekleyen ilanları onaylayabilir ya da reddedebilirsiniz. '
+            'Hesabım ekranında Yönetim bölümü açıldı.',
+        createdAt: now.subtract(ago(days: 10)),
+      ),
+    );
+  }
+
+  void listing(
+    String id,
+    String ownerId, {
+    required String title,
+    required ServiceArea area,
+    required ListingDetails details,
+    required int start,
+    required int end,
+    required Duration submittedAgo,
+    ServiceArea? destination,
+    SalaryRange? salary,
+    String description = '',
+    String? rejectionReason,
+  }) {
+    final owner = db.accounts[ownerId];
+    if (owner == null || db.listings.containsKey(id)) return;
+    final submitted = now.subtract(submittedAgo);
+    final rejected = rejectionReason != null;
+    db.listings[id] = Listing(
+      id: id,
+      ownerId: ownerId,
+      ownerName: owner.company?.name ?? owner.user.publicName,
+      companyId: owner.company?.id,
+      createdAt: submitted,
+      // Onay beklerken süre işlemez; tarihler onayda yeniden yazılır.
+      publishedAt: submitted,
+      expiresAt: submitted.add(AppConfig.listingLifetime),
+      moderation: rejected
+          ? ModerationStatus.rejected
+          : ModerationStatus.pending,
+      rejectionReason: rejectionReason,
+      submittedAt: submitted,
+      reviewedAt: rejected ? now.subtract(ago(days: 1)) : null,
+      reviewedByName: rejected ? 'Zeynep A.' : null,
+      content: ListingInput(
+        title: title,
+        area: area,
+        destination: destination,
+        workDays: WorkDay.weekdays,
+        startMinute: start,
+        endMinute: end,
+        salary: salary,
+        description: description,
+        contact: const ContactPreference(allowCall: true, allowWhatsApp: true),
+        details: details,
+      ),
+    );
+  }
+
+  // Onay bekleyenler (en eskisi ilk sırada).
+  listing(
+    'l-17',
+    'u-company',
+    title: 'Kadıköy – Kozyatağı personel servisi için minibüs aranıyor',
+    area: const ServiceArea(province: 'İstanbul', districts: ['Kadıköy']),
+    destination: const ServiceArea(
+      province: 'İstanbul',
+      districts: ['Ataşehir'],
+    ),
+    start: at(7),
+    end: at(18),
+    submittedAgo: ago(days: 1, hours: 3),
+    salary: const SalaryRange(min: 50000, max: 60000),
+    description: 'Sabah toplama, akşam dağıtım. Klimalı araç tercih edilir.',
+    details: const VehicleWantedDetails(
+      requestedType: VehicleType.minibus,
+      passengerCapacity: 16,
+    ),
+  );
+  listing(
+    'l-18',
+    'u-ayse',
+    title: 'Çankaya bölgesinde okul servisi hostesliği yaparım',
+    area: const ServiceArea(province: 'Ankara', districts: ['Çankaya']),
+    start: at(6, 30),
+    end: at(16, 30),
+    submittedAgo: ago(hours: 5),
+    details: const HostessSeekingDetails(ownExperience: Experience.threeToFive),
+  );
+  listing(
+    'l-19',
+    'u-murat',
+    title: '27 kişilik midibüsle öğrenci servisi yapılır',
+    area: const ServiceArea(
+      province: 'İstanbul',
+      districts: ['Esenyurt', 'Avcılar'],
+    ),
+    start: at(6, 30),
+    end: at(17),
+    submittedAgo: ago(hours: 1),
+    details: const VehicleSeekingDetails(
+      vehicle: Vehicle(
+        type: VehicleType.midibus,
+        capacity: 27,
+        modelYear: 2023,
+      ),
+      ownExperience: Experience.threeToFive,
+    ),
+  );
+
+  // Reddedilmiş: sahibine sebebiyle bildirilmiş.
+  const rejectedId = 'l-20';
+  const reason =
+      'İlandaki ücret beklentisi gerçekçi görünmüyor. Lütfen ücreti '
+      'düzeltip ilanı yeniden gönderin.';
+  listing(
+    rejectedId,
+    'u-driver',
+    title: '16 kişilik aracımla fabrika servisi yapılır',
+    area: const ServiceArea(province: 'İstanbul', districts: ['Tuzla']),
+    start: at(7),
+    end: at(19),
+    submittedAgo: ago(days: 2),
+    salary: const SalaryRange(min: 250000),
+    rejectionReason: reason,
+    details: const VehicleSeekingDetails(
+      vehicle: Vehicle(
+        type: VehicleType.minibus,
+        capacity: 16,
+        modelYear: 2020,
+      ),
+      ownExperience: Experience.fivePlus,
+    ),
+  );
+  final rejected = db.listings[rejectedId];
+  const notificationId = 'n-$rejectedId-rejected';
+  final alreadyNotified =
+      db.notifications['u-driver']?.any((n) => n.id == notificationId) ?? false;
+  if (rejected != null && !alreadyNotified) {
+    (db.notifications['u-driver'] ??= []).insert(
+      0,
+      AppNotification(
+        id: notificationId,
+        type: NotificationType.listingRejected,
+        title: 'İlanınız onaylanmadı',
+        body: '“${rejected.title}” ilanınız onaylanmadı. Sebep: $reason',
+        listingId: rejectedId,
+        createdAt: now.subtract(ago(days: 1)),
+      ),
+    );
+  }
 }
 
 /// Prototipteki örnek bildirimler.

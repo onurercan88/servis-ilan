@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/theme/app_theme.dart';
 import '../../providers/core_providers.dart';
 import '../../shared/widgets/common.dart';
 
@@ -34,38 +35,58 @@ class HelpScreen extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(title: const Text('Yardım ve Destek')),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        for (final (question, answer) in _questions)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: ExpansionTile(
-                title: Text(question),
-                shape: const Border(),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                children: [Text(answer)],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Yardım ve Destek')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.sm,
+          AppSpacing.page,
+          AppSpacing.xxl,
+        ),
+        children: [
+          for (final (question, answer) in _questions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: Card(
+                // Açılır satırın çizgisiz, yuvarlak biçimi temadan gelir.
+                child: ExpansionTile(
+                  title: Text(question),
+                  childrenPadding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.xs,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                  ),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      answer,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final opened = await ref
+                  .read(contactLauncherProvider)
+                  .email(supportEmail);
+              if (!opened && context.mounted) {
+                showMessage(context, 'Destek adresi: $supportEmail');
+              }
+            },
+            icon: const Icon(Icons.mail_outline),
+            label: const Text('Destek ekibine yaz'),
           ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final opened = await ref
-                .read(contactLauncherProvider)
-                .email(supportEmail);
-            if (!opened && context.mounted) {
-              showMessage(context, 'Destek adresi: $supportEmail');
-            }
-          },
-          icon: const Icon(Icons.mail_outline),
-          label: const Text('Destek ekibine yaz'),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

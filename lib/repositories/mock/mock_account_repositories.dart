@@ -100,6 +100,8 @@ class MockUserRepository implements UserRepository {
         province: account.user.province,
         district: account.user.district,
         photoUrl: account.user.photoUrl,
+        // Yetki profilden değiştirilemez.
+        staffRole: current.user.staffRole,
       ),
       company: account.company,
       driver: account.driver,
