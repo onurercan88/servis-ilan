@@ -63,6 +63,8 @@ Android Studio ve SDK kurulduktan sonra, emülatör ya da telefon bağlıyken:
 C:\src\flutter\bin\flutter.bat run
 ```
 
+Release derlemesi (`flutter build apk --release`) **JDK 21** ister: JDK 17 ile Android Gradle eklentisinin lint adımı çöker (GitHub Actions'ta görüldü). Android Studio'nun kendi JDK'si 21'dir; ayrı JDK kullanıyorsanız 21'i seçin.
+
 ### Android doğrulaması (GitHub Actions)
 
 `.github/workflows/android.yml` iki işi ucuz Linux makinesinde, birbirinden bağımsız çalıştırır:
