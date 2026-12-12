@@ -11,22 +11,22 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | Kontrol | Sonuç |
 | --- | --- |
 | `flutter analyze` | Sorun yok |
-| `flutter test` | 387 test geçti |
+| `flutter test` | 390 test geçti |
 | Web derlemesi | Son kodla (yeni tasarım ve inceleme düzeltmeleri dahil) derlendi; 390×844 ölçüsünde ana sayfa, arama ve filtre sayfası gözle incelendi (12 Aralık 2026, [Tasarım](#tasarım)). Alan, çip, rozet ve kart yerleşimi ayrıca gerçek Nunito ile çizilen görüntülerde açık ve koyu temada incelendi |
-| Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle, ekranlar web'de gözle denendi. iOS simülatörü ve Android emülatöründe henüz denenmedi (yeni tasarımla ekran görüntüsü alınmadı). Gerçek cihazda denenmedi |
-| iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026, onay akışından önceki kodla) |
+| Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada". Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi ve testle korundu; düzeltme henüz simülatörde yeniden görüntülenmedi. Gerçek cihazda denenmedi |
+| iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
 | iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi (daha eski kodla bakıldı) |
-| iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026, [onay akışından](#onay-akışı) önceki kodla). Onay akışlarıyla akış testi sayısı 14 oldu; yenileri simülatörde henüz çalıştırılmadı |
-| Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 12 Aralık 2026, onay akışından önceki kodla). Release APK 59,5 MB, AAB 58 MB |
-| Android emülatöründe ekran akışları | 12 akış testi Android 14 emülatöründe geçti (12 Aralık 2026, onay akışından önceki kodla); yeni akışlar emülatörde çalıştırılmadı |
-| Onay akışı ve yönetim paneli | Mock veride widget ve akış testleriyle denendi (onay, red, yeniden gönderme, moderatör yetkisi). Simülatörde, gerçek cihazda ve gerçek sunucuda denenmedi |
+| iOS'ta ekran akışları | Akış testleri simülatörde geçti (12 Aralık 2026), [onay akışı](#onay-akışı) akışları dahil; 81 ekran görüntüsü alındı ve incelendi |
+| Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
+| Android emülatöründe ekran akışları | 17 akış testi Android 14 emülatöründe geçti (12 Aralık 2026), onay akışı akışları dahil; 81 ekran görüntüsü alındı ve incelendi, günlükte çökme yok |
+| Onay akışı ve yönetim paneli | Mock veride widget ve akış testleriyle, iOS simülatöründe ve Android emülatöründe akış testleriyle denendi (onay, red, yeniden gönderme, moderatör yetkisi). Gerçek cihazda ve gerçek sunucuda denenmedi |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
 Onay akışından önce Android emülatöründen alınan 39 ekran görüntüsü de gözle incelendi: bozuk yerleşim ya da taşma yok, açık/koyu tema ve büyük yazı doğru çiziliyor, günlükte çökme yok. İlk çalıştırmada iki görüntü (`16-ilan-kaldirildi`, `17-ilan-silindi`) Android'de bir kare geriden geliyordu (kapanan onay penceresi hâlâ görünüyordu); bu test aracının ekran yakalama gecikmesiydi, uygulama hatası değildi. Yakalamadan önce bir kare çizip kısa süre bekleyerek giderildi ve görüntülerde yeniden doğrulandı.
 
 Onay akışından önce simülatör ekran görüntüleri gözle incelendi (39 ekran). Bulunan iki kusur (ilan formunda hata yazısının ekran dışında kalması, "İlanlarım" boş durumunun sola kayması) düzeltildi ve düzeltme simülatörde yeniden denenip görüntüde doğrulandı.
 
-Onay akışının ekranları (ilan onayları, inceleme, red sheet'i, moderatörler, durum bandı) ekran akışı testlerinde taşma denetiminden geçer (375×667, koyu tema, yazı ×1 ve ×2). Simülatör ya da emülatör görüntüsünde gözle bakılmadı.
+Onay akışının ekranları (ilan onayları, inceleme, red sheet'i, moderatörler, durum bandı) ekran akışı testlerinde taşma denetiminden geçer (375×667, koyu tema, yazı ×1 ve ×2). Aynı ekranlar (yazı ×1 ve ×2) iOS simülatörü ve Android emülatörü görüntülerinde de gözle incelendi; giderilen iki büyük yazı kusuru dışında ciddi taşma çıkmadı, küçükleri aşağıdaki listededir.
 
 ## Çalıştırma
 
@@ -154,7 +154,8 @@ Görünüm sıcak, sakin ve yuvarlaktır (yumuşak tema). Tasarım yalnızca gö
 - Alt gezinmede "İlan Ver" seçiliyken simgeden değil yalnızca etiketin kalınlığından anlaşılır.
 - OTP ekranındaki "Tekrar gönder (… sn)" gibi devre dışı metinler Material varsayılanıyla %38 opaklıkta çizilir; geri sayım zor okunur.
 - Nunito'nun küçük x-yüksekliği nedeniyle 11-12 punto metinler (rozet, tarih, gezinme etiketi) gözle biraz daha küçük okunur.
-- Büyük yazıda bildirim ve filtre simgesindeki rozet etiketi 48×48 düğmedeki simgeyi örter; 375 px genişlikte iki satıra inen kategori etiketinin simge kutusu komşularından yukarıda kalır; yazı ×2'de çok satırlı hap düğmenin metni yuvarlak uçlara yakındır.
+- Büyük yazıda bildirim ve filtre simgesindeki rozet etiketi 48×48 düğmedeki simgeyi örter; 375 px genişlikte iki satıra inen kategori etiketinin simge kutusu komşularından yukarıda kalır; başka yerlerdeki çok satırlı hap düğmelerin (yazı ×2'de) metni yuvarlak uçlara yakın kalabilir (filtre sayfasındaki düğme alt alta dizilerek giderildi).
+- Simülatör ve emülatör görüntülerinden (12 Aralık 2026): İlanlarım kartında dört eylem düğmesi (Düzenle, Süreyi uzat, Yayından kaldır, Sil) dar ekranda iki satıra bölünür ve "Sil" ikinci satırda kalır; yazı ×2'de arama ve başlık alanlarının ipucu metni "…" ile kesilir, Hesabım sayaçları hap biçimini kaybeder; üyelik formunda onay kutusu ile etiketi arasındaki boşluk ve alttaki bağlantıların girintisi form kenarıyla hizalı değildir.
 - Kartlar tema gölgesi olarak Material'ın yükselti-2 gölgesini kullanır (`AppShadows.card` kartlarda kullanılmıyor); görünüm yumuşaktır ama yönergedeki dağınık gölge değeri birebir uygulanmadı.
 - Önceden vardı: tüm uygulamayı saran dokunma algılayıcısı kök düğüme etiketsiz bir "dokun" eylemi ekler (`lib/app.dart`); ana sayfada logo, uygulama adı ve şehir seçici tek bir grup olarak okunur; hareket azaltma tercihi (`disableAnimations`) okunmaz (yalnızca hatalı alana kaydırma animasyonu var); "İlan başlığı" alanının ekran okuyucu etiketi yoktur (ipucu metni okunur).
 - Testlerin tamamı Ahem ile koşar; gerçek Nunito ile koşulunca yönetim ekranları testlerinden biri, alt sayfa kısaldığı için kırılır (uygulama hatası değil, test düzeneği).

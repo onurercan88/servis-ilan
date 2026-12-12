@@ -8,6 +8,7 @@ import '../../core/utils/validators.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/repository_providers.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/form_fields.dart';
 import 'otp_screen.dart';
 import 'phone_field.dart';
 
@@ -102,7 +103,7 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
                   Wrap(
                     spacing: AppSpacing.sm,
                     // Çipin 48 px dokunma alanı satırlar arasına zaten pay verir.
-                    runSpacing: 0,
+                    runSpacing: chipRunSpacing(context),
                     children: [
                       for (final (label, phone) in _demoAccounts)
                         ActionChip(

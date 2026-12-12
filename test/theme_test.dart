@@ -4,9 +4,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:servis_ilan/core/theme/app_theme.dart';
+import 'package:servis_ilan/features/search/filter_sheet.dart';
+import 'package:servis_ilan/models/models.dart';
+import 'package:servis_ilan/providers/search_provider.dart';
 import 'package:servis_ilan/shared/widgets/form_fields.dart';
 
 /// Tema katmanı testleri: yazı tipi, WCAG kontrastı, değişken font ağırlığı,
@@ -1084,5 +1088,104 @@ void main() {
         expect(pitch, lessThanOrEqualTo(tester.getSize(first).height + 0.5));
       },
     );
+
+    testWidgets('büyük yazıda çip satırları birbirine yapışmaz (yazı ×2)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(AppSpacing.page),
+              child: SingleChips<int>(
+                values: List.generate(6, (i) => i),
+                labelOf: (i) => 'Seçenek numara ${i + 1}',
+                selected: 2,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final rects = [
+        for (final e in find.byType(ChoiceChip).evaluate())
+          tester.getRect(find.byWidget(e.widget)),
+      ]..sort((a, b) => a.top.compareTo(b.top));
+      expect(rects.length, 6);
+      for (var i = 1; i < rects.length; i++) {
+        // Aynı satırdaki çipler yan yana, farklı satırdakiler alt alta durur;
+        // alt alta olanların arasında en az yatay aralık kadar boşluk kalır.
+        if (rects[i].top > rects[i - 1].bottom - 1) {
+          expect(
+            rects[i].top - rects[i - 1].bottom,
+            greaterThanOrEqualTo(AppSpacing.sm - 0.5),
+            reason: 'satır $i: çipler birbirine yapışmış',
+          );
+        }
+      }
+    });
+
+    for (final (scale, stacked) in [(1.0, false), (2.0, true)]) {
+      testWidgets('filtre sayfası alt çubuğu: yazı ×$scale → '
+          '${stacked ? 'düğmeler alt alta' : 'yan yana'}', (tester) async {
+        tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              searchResultsProvider.overrideWith((ref) async => <Listing>[]),
+            ],
+            child: MaterialApp(
+              theme: buildTheme(Brightness.light),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const Scaffold(body: FilterSheet()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final button = find.widgetWithText(FilledButton, '0 ilanı göster');
+        final clear = find.widgetWithText(TextButton, 'Temizle');
+        expect(button, findsOneWidget);
+        expect(clear, findsOneWidget);
+        // Birincil düğme etiketi tek satırda kalır: iki satıra bölünürse
+        // hapın yuvarlak ucuna taşardı.
+        final label = find.descendant(
+          of: button,
+          matching: find.text('0 ilanı göster'),
+        );
+        expect(
+          tester.getSize(label).height,
+          lessThan(16 * scale * 1.6),
+          reason: 'etiket tek satır',
+        );
+        final b = tester.getRect(button);
+        final c = tester.getRect(clear);
+        if (stacked) {
+          expect(c.top, greaterThanOrEqualTo(b.bottom - 0.5));
+          expect(b.width, greaterThan(390 * 0.8), reason: 'tam genişlik');
+        } else {
+          expect(c.right, lessThanOrEqualTo(b.left + 0.5));
+          expect((c.center.dy - b.center.dy).abs(), lessThan(2));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

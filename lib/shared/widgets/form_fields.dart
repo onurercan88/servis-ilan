@@ -22,10 +22,12 @@ class FieldLabel extends StatelessWidget {
 }
 
 /// Çip dizilerinde satır arası boşluk. ChoiceChip/FilterChip'in dokunma alanı
-/// 48 px, görünen hap ise ~36 px'tir; satırlar zaten dikeyde ~12 px aralıkla
-/// durur. Ek boşluk verilirse görünen dikey aralık yatay aralığın (8) 2,5 katına
-/// çıkar ve grup dağınık görünür. Hedefler yine bitişik kalır, çakışmaz.
-const double _chipRunSpacing = 0;
+/// 48 px, görünen hap ise ~36 px'tir; normal yazıda satırlar zaten dikeyde
+/// ~12 px aralıkla durur ve ek boşluk grubu dağınık gösterir. Yazı büyüyünce
+/// (≈×1,3 ve üstü) hap dokunma alanını aşar, satırlar birbirine yapışır; bu
+/// durumda yatay aralık (8) kadar boşluk verilir.
+double chipRunSpacing(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3 ? AppSpacing.sm : 0;
 
 class SingleChips<T> extends StatelessWidget {
   const SingleChips({
@@ -75,7 +77,7 @@ class SingleChips<T> extends StatelessWidget {
     }
     return Wrap(
       spacing: AppSpacing.sm,
-      runSpacing: _chipRunSpacing,
+      runSpacing: chipRunSpacing(context),
       children: chips,
     );
   }
@@ -98,7 +100,7 @@ class MultiChips<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: AppSpacing.sm,
-    runSpacing: _chipRunSpacing,
+    runSpacing: chipRunSpacing(context),
     children: [
       for (final value in values)
         FilterChip(

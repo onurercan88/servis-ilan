@@ -47,6 +47,38 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     ),
   );
 
+  /// Alt çubuk: normal yazıda "Temizle" ve birincil düğme yan yana durur.
+  /// Yazı çok büyüyünce yan yana sığmaz, etiket iki satıra bölünüp hapın
+  /// yuvarlak ucuna taşardı; o zaman düğmeler alt alta, tam genişlikte dizilir.
+  Widget _bottomActions({required int? count, required VoidCallback onClear}) {
+    final large = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.4;
+    final show = FilledButton(
+      onPressed: () => Navigator.pop(context),
+      child: Text(
+        count == null ? 'Sonuçları göster' : '$count ilanı göster',
+        textAlign: TextAlign.center,
+      ),
+    );
+    final clear = TextButton(onPressed: onClear, child: const Text('Temizle'));
+    if (large) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          show,
+          const SizedBox(height: AppSpacing.xs),
+          clear,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        clear,
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: show),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(searchFilterProvider);
@@ -181,28 +213,13 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   AppSpacing.page,
                   AppSpacing.md,
                 ),
-                child: Row(
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        controller.clearFilters();
-                        _salaryMin.clear();
-                        _salaryMax.clear();
-                      },
-                      child: const Text('Temizle'),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          count == null
-                              ? 'Sonuçları göster'
-                              : '$count ilanı göster',
-                        ),
-                      ),
-                    ),
-                  ],
+                child: _bottomActions(
+                  count: count,
+                  onClear: () {
+                    controller.clearFilters();
+                    _salaryMin.clear();
+                    _salaryMax.clear();
+                  },
                 ),
               ),
             ),
