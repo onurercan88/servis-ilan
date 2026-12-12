@@ -1,11 +1,11 @@
 {
-    "name": "servis_ilan",
-    "short_name": "servis_ilan",
+    "name": "Servis İlan",
+    "short_name": "Servis İlan",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Servis tasimaciligi ilan platformu",
+    "background_color": "#0B2A5B",
+    "theme_color": "#0B2A5B",
+    "description": "Servis taşımacılığı sektörü için ilan platformu: firmalar, araç sahipleri, şoförler ve hostesler ilan verir, arar ve birbirine ulaşır.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

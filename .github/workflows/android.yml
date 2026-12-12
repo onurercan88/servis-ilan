@@ -1,0 +1,148 @@
+# Geliştirme Windows'ta yapıldığı ve bu makinede Android SDK olmadığı için
+# Android derlemesi ve emülatör testi GitHub'ın Linux makinesinde doğrulanır.
+# Analiz ve birim testleri ios.yml'deki "test" işinde zaten çalıştığından burada
+# tekrarlanmaz. İmzalama anahtarı ve gizli anahtar gerekmez (release derlemesi
+# android/app/build.gradle.kts'deki gibi debug anahtarıyla imzalanır).
+name: Android derlemesi
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  # AGP 9.3.1 ve Gradle 9.5.0 en az JDK 17 ister (Flutter da 17'nin altını
+  # reddeder); android/app/build.gradle.kts de Java 17 hedefler.
+  JAVA_VERSION: '17'
+
+jobs:
+  # Debug ve release APK ile AAB derlenir. Release derlemesi R8 küçültmesini de
+  # çalıştırdığından debug'da görünmeyen "sınıf bulunamadı" hatalarını yakalar.
+  build:
+    name: Android derleme
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          # ~/.gradle/caches ve ~/.gradle/wrapper; anahtar *.gradle* ve
+          # gradle-wrapper.properties dosyalarının özetinden üretilir.
+          cache: gradle
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+
+      - name: Debug APK derle
+        run: flutter build apk --debug
+
+      - name: Release APK derle (R8 ile)
+        run: flutter build apk --release
+
+      - name: Release AAB derle
+        run: flutter build appbundle --release
+
+      - name: Paket boyutlarını yaz
+        run: |
+          ls -l build/app/outputs/flutter-apk/*.apk build/app/outputs/bundle/release/*.aab
+          {
+            echo '### Android paket boyutları'
+            echo
+            echo '| Dosya | Boyut (bayt) |'
+            echo '| --- | ---: |'
+            for dosya in build/app/outputs/flutter-apk/*.apk build/app/outputs/bundle/release/*.aab; do
+              echo "| \`$(basename "$dosya")\` | $(stat -c %s "$dosya") |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # build işini beklemez: ikisi paralel çalışır. Masaüstü testlerindeki akışların
+  # aynısı gerçek Android motoruyla emülatörde koşar; ekran görüntüleri artifact
+  # olarak saklanır.
+  emulator:
+    name: Android emülatör
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # x86_64 emülatör donanım hızlandırması (KVM) olmadan kullanılamayacak
+      # kadar yavaştır; /dev/kvm yoksa 45 dakika beklemek yerine hemen düşer.
+      - name: KVM'i etkinleştir
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm yok: bu çalıştırıcıda donanım hızlandırma desteklenmiyor"
+            exit 1
+          fi
+          ls -l /dev/kvm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+          # Gradle önbelleğini yalnızca build işi yazar (release dahil, daha
+          # eksiksiz); iki iş aynı anahtara yazmaya çalışmasın.
+          cache-read-only: true
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+
+      # Test APK'sını emülatör açılmadan önce derle: Gradle ve emülatör aynı
+      # anda işlemciyi/belleği paylaşmasın, derleme hataları emülatör
+      # sorunlarından ayrı görünsün. `flutter drive` aynı hedef mimariyle
+      # (android-x64) yeniden derlediğinde Java/Kotlin/dex işleri güncel sayılıp
+      # atlanır; Flutter'ın Dart derlemesi bazı bayrak farkları yüzünden
+      # yeniden çalışabilir (birkaç dakika).
+      - name: Test APK'sını derle
+        run: |
+          flutter build apk --debug --target-platform android-x64 --target=integration_test/app_flow_test.dart
+          (cd android && sh ./gradlew --stop) || true
+
+      # `script:` her satırı ayrı `sh -c` yaptığından tek komut (betik) verilir.
+      # Ayrıntılar betiğin başındaki yorumda.
+      - name: Ekran akışlarını emülatörde çalıştır
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: '34'
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          # Özel depolardaki standart çalıştırıcı 2 çekirdek/7 GB'tır; emülatör
+          # Gradle ve Flutter ile birlikte belleğe sığsın.
+          ram-size: 2048M
+          # Eylemin varsayılanındaki -no-snapshot korunur: yoksa emülatör
+          # kapanırken gigabaytlık anlık görüntüyü yazmaya çalışır.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/scripts/android_emulator_akis.sh
+
+      - name: Ekran görüntüsü ve günlüğü sakla
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-emulator
+          path: simulator/
+          if-no-files-found: ignore
+          retention-days: 14

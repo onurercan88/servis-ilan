@@ -14,7 +14,7 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 11 Aralık 2026) |
 | iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi (daha eski kodla bakıldı) |
 | iOS'ta ekran akışları | 10 akış testi simülatörde geçti (11 Aralık 2026, son kodla) |
-| Android derlemesi | Doğrulanmadı (bu makinede Android SDK yok) |
+| Android derlemesi ve emülatör | İş akışı hazır ([`android.yml`](#android-doğrulaması-github-actions)); henüz çalıştırılmadı. Bu makinede Android SDK yok |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
 Simülatör ekran görüntüleri gözle incelendi (39 ekran). Bulunan iki kusur (ilan formunda hata yazısının ekran dışında kalması, "İlanlarım" boş durumunun sola kayması) düzeltildi ve düzeltme simülatörde yeniden denenip görüntüde doğrulandı.
@@ -62,6 +62,15 @@ Android Studio ve SDK kurulduktan sonra, emülatör ya da telefon bağlıyken:
 ```powershell
 C:\src\flutter\bin\flutter.bat run
 ```
+
+### Android doğrulaması (GitHub Actions)
+
+`.github/workflows/android.yml` iki işi ucuz Linux makinesinde, birbirinden bağımsız çalıştırır:
+
+1. **Android derleme:** debug APK, release APK (R8 küçültmesiyle) ve release AAB derlenir; boyutlar iş özetine yazılır.
+2. **Android emülatör:** API 34, x86_64, Pixel 6 profilli emülatörde `integration_test/app_flow_test.dart` akışları `flutter drive` ile koşar; ekran görüntüleri ve `logcat` `android-emulator` adlı çıktı olarak saklanır.
+
+Akış testleri `variant: ios` ile yazıldığından Android emülatöründe de iOS davranışını taklit eder; amaç, uygulamanın gerçek Android motorunda ve eklentileriyle açılıp akışları tamamlayabildiğini görmektir. Android'e özgü görünüm ve davranış (geri tuşu, sistem yazı boyutu, klavye) gerçek telefonda denenmelidir. Release derlemesi şimdilik debug anahtarıyla imzalanır ([yayın öncesi](#yayın-öncesi-yapılacaklar)).
 
 ### Windows'ta hızlı önizleme (web)
 
@@ -243,6 +252,7 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - İletişim izinleri (telefonla arama, WhatsApp) ilan verirken varsayılan olarak **kapalıdır**. Numara ekrana yalnızca arama onayı varsa yazılır.
 - İlan başlığına, güzergâha, açıklamaya ve ad alanlarına telefon numarası yazılamaz.
 - Seçilen fotoğraftaki konum (GPS) ve diğer üst veriler yüklemeden önce silinir; yalnızca JPEG ve PNG yüklenir.
+- Android'de otomatik yedekleme ve cihazdan cihaza aktarım kapalıdır (`allowBackup="false"`, `data_extraction_rules.xml`): şifreli oturum kaydı Keystore anahtarına bağlıdır, başka telefona taşınamaz; yeni telefonda yeniden giriş yapılır.
 - API modunda oturum anahtarı ve hesabın son kopyası güvenli depoda tutulur; çıkışta, hesap silmede ve `401` yanıtında silinir. iOS Anahtar Zinciri uygulama silinince boşalmadığı için yeni kurulumun ilk açılışında da silinir.
 - Üyelikte aydınlatma metni onayı alınır; hesap uygulama içinden silinebilir.
 - `legal_screen.dart` içindeki metinler **taslaktır**; yayın öncesi bir hukukçuya hazırlatılmalıdır.
@@ -250,14 +260,15 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 ## Yayın öncesi yapılacaklar
 
 - [ ] Gerçek iPhone'da deneme (ekran klavyesi, telefon araması, WhatsApp, fotoğraf seçme; HEIC çekilmiş bir fotoğraf dahil)
-- [ ] Android'de derleme ve deneme
+- [ ] Android'de gerçek telefonda deneme (derleme ve emülatör akışı için [`android.yml`](#android-doğrulaması-github-actions) sonucuna bakın)
 - [ ] Android yükleme anahtarı (upload keystore) ve release imzalaması (şu an release derlemesi debug anahtarıyla imzalanıyor)
 - [ ] iPad kararı: iOS hedefi şu an iPhone + iPad. Ya iPad'de de denenip mağaza görselleri hazırlanmalı ya da hedef yalnızca iPhone yapılmalı
 - [ ] Sunucuda çıkışta anahtarı iptal eden uç ve uygulamadan çağrılması; anahtarlara geçerlilik süresi
 - [ ] `POST /api/files` için kimlik doğrulama kararı ve sahipsiz dosya temizliği
 - [ ] KVKK aydınlatma metni ve kullanım koşulları
 - [ ] Destek e-postası (`destek@example.com` yer tutucudur)
-- [ ] Uygulama kimliği (iOS `com.servisilan.servisIlan`, Android `com.servisilan.servis_ilan`), uygulama simgesi ve açılış ekranı
+- [ ] Uygulama kimliği (iOS `com.servisilan.servisIlan`, Android `com.servisilan.servis_ilan`), açılış ekranı
+- [ ] Marka simgesi: şu anki simge (iOS, Android ve web) kodla çizilmiş sade bir servis minibüsü; kurumsal bir kimlik varsa tasarımcıdan alınmalı
 - [ ] API adresi, gerçek SMS sağlayıcısı, push bildirim
 - [ ] Kullanıcı engelleme: App Store, kullanıcı içeriği olan uygulamalarda şikâyetin yanında bunu da bekler (kural 1.2); henüz yok
 - [ ] İl / ilçe listesini resmî kaynakla karşılaştırma (81 il, 973 ilçe)
