@@ -23,12 +23,18 @@ void main() {
   var surfaceIsImage = false;
 
   helpers.snapshot = (name) async {
-    if (Platform.isAndroid && !surfaceIsImage) {
-      await binding.convertFlutterSurfaceToImage();
-      surfaceIsImage = true;
-      addTearDown(() => surfaceIsImage = false);
+    if (Platform.isAndroid) {
+      if (!surfaceIsImage) {
+        await binding.convertFlutterSurfaceToImage();
+        surfaceIsImage = true;
+        addTearDown(() => surfaceIsImage = false);
+      }
       // Belgeye göre çeviriden sonra bir kare çizilmeden görüntü alınmaz.
+      // Son kare görüntü yüzeyine biraz geç ulaştığından, onay penceresi gibi
+      // az önce kapanan öğeler görüntüde kalabiliyordu (emülatörde 16 ve 17
+      // numaralı görüntüler). Bir kare çizip kısa süre bekleyerek önlenir.
       await binding.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     }
     final number = (++count).toString().padLeft(2, '0');
     await binding.takeScreenshot('$number-$name');
