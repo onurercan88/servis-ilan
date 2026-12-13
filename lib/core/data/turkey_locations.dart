@@ -1,7 +1,8 @@
 /// Türkiye'nin 81 ili ve ilçeleri (plaka sırasıyla).
 ///
-/// MVP'de uygulama içinde tutulur. Canlıya geçmeden önce resmi bir kaynakla
-/// karşılaştırılmalı ya da API'den (`/api/locations`) beslenmelidir.
+/// MVP'de uygulama içinde tutulur. 13 Aralık 2026'da Harita Genel Müdürlüğü'nün
+/// 2026 il/ilçe listesiyle karşılaştırıldı (81 il, 973 ilçe). Adlarda güncel
+/// resmî kullanım esastır (19 Mayıs, Kahramankazan, Eyüpsultan).
 const Map<String, String> _raw = {
   'Adana': 'Aladağ,Ceyhan,Çukurova,Feke,İmamoğlu,Karaisalı,Karataş,Kozan,Pozantı,Saimbeyli,Sarıçam,Seyhan,Tufanbeyli,Yumurtalık,Yüreğir',
   'Adıyaman': 'Besni,Çelikhan,Gerger,Gölbaşı,Kahta,Merkez,Samsat,Sincik,Tut',
@@ -63,7 +64,7 @@ const Map<String, String> _raw = {
   'Ordu': 'Akkuş,Altınordu,Aybastı,Çamaş,Çatalpınar,Çaybaşı,Fatsa,Gölköy,Gülyalı,Gürgentepe,İkizce,Kabadüz,Kabataş,Korgan,Kumru,Mesudiye,Perşembe,Ulubey,Ünye',
   'Rize': 'Ardeşen,Çamlıhemşin,Çayeli,Derepazarı,Fındıklı,Güneysu,Hemşin,İkizdere,İyidere,Kalkandere,Merkez,Pazar',
   'Sakarya': 'Adapazarı,Akyazı,Arifiye,Erenler,Ferizli,Geyve,Hendek,Karapürçek,Karasu,Kaynarca,Kocaali,Pamukova,Sapanca,Serdivan,Söğütlü,Taraklı',
-  'Samsun': 'Alaçam,Asarcık,Atakum,Ayvacık,Bafra,Canik,Çarşamba,Havza,İlkadım,Kavak,Ladik,Ondokuzmayıs,Salıpazarı,Tekkeköy,Terme,Vezirköprü,Yakakent',
+  'Samsun': '19 Mayıs,Alaçam,Asarcık,Atakum,Ayvacık,Bafra,Canik,Çarşamba,Havza,İlkadım,Kavak,Ladik,Salıpazarı,Tekkeköy,Terme,Vezirköprü,Yakakent',
   'Siirt': 'Baykan,Eruh,Kurtalan,Merkez,Pervari,Şirvan,Tillo',
   'Sinop':
       'Ayancık,Boyabat,Dikmen,Durağan,Erfelek,Gerze,Merkez,Saraydüzü,Türkeli',
