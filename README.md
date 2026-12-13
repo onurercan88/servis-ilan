@@ -14,13 +14,14 @@ Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: ver
 | `flutter test` | 430 test geçti (53 sözleşme testi sunucu adresi verilmeden atlanır) |
 | Web derlemesi | Son kodla (yeni tasarım ve inceleme düzeltmeleri dahil) derlendi; 390×844 ölçüsünde ana sayfa, arama ve filtre sayfası gözle incelendi (12 Aralık 2026, [Tasarım](#tasarım)). Alan, çip, rozet ve kart yerleşimi ayrıca gerçek Nunito ile çizilen görüntülerde açık ve koyu temada incelendi |
 | Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada". Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi, testle korundu ve düzeltmeli kodla alınan simülatör ve emülatör görüntülerinde (filtre sayfası ×2, red sebebi sayfası ×2) doğrulandı. Gerçek cihazda denenmedi |
-| iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
-| iOS simülatöründe açılış | Uygulama açıldı; karşılama ekranı doğru çizildi (daha eski kodla bakıldı) |
-| iOS'ta ekran akışları | Akış testleri simülatörde geçti (12 Aralık 2026), [onay akışı](#onay-akışı) akışları dahil; 81 ekran görüntüsü alındı ve incelendi |
-| Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
-| Android emülatöründe ekran akışları | 17 akış testi Android 14 emülatöründe geçti (12 Aralık 2026), onay akışı akışları dahil; 81 ekran görüntüsü alındı ve incelendi, günlükte çökme yok |
+| iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 13 Aralık 2026, şikâyet, kaldırma ve engelleme değişiklikleriyle) |
+| iOS simülatöründe açılış | Uygulama açıldı ve 30 saniye sonra hâlâ çalışıyordu (13 Aralık 2026). Karşılama ekranının görüntüsüne en son daha eski kodla bakıldı |
+| iOS'ta ekran akışları | Akış testleri simülatörde geçti (13 Aralık 2026), [onay akışı](#onay-akışı) akışları dahil; 81 ekran görüntüsü alındı. Görüntüler en son 12 Aralık'ta incelendi |
+| Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 13 Aralık 2026, şikâyet, kaldırma ve engelleme değişiklikleriyle) |
+| Android emülatöründe ekran akışları | 17 akış testi Android 14 emülatöründe geçti (13 Aralık 2026), onay akışı akışları dahil; 81 ekran görüntüsü alındı. Görüntüler ve emülatör günlüğü en son 12 Aralık'ta incelendi (çökme yoktu) |
 | Onay akışı ve yönetim paneli | Mock veride widget ve akış testleriyle, iOS simülatöründe ve Android emülatöründe akış testleriyle denendi (onay, red, yeniden gönderme, moderatör yetkisi). Yerel sunucuya karşı sözleşme testleriyle de denendi; gerçek cihazda ve yayındaki bir sunucuda denenmedi |
-| Sunucu (`server/`, .NET 10 + PostgreSQL) | 1127 sunucu testi geçti (yerel makine, 13 Aralık 2026). `test/contract` altındaki 53 Dart sözleşme testi, demo veriyle açılmış yerel sunucuya karşı 53/53 geçti. SMS kötüye kullanım korumaları (bekleme, telefon/ağ/genel sınırlar, kilit) canlı sunucuda gerçek eşiklerle denendi (21/21); bu denemede bulunan bir kilitleme açığı kapatıldı. GitHub'daki CI işi ([`server.yml`](.github/workflows/server.yml)), Docker imajı derlemesi, VPS kurulumu, gerçek SMS (Verimor) ve gerçek cihaz denenmedi. Ayrıntı: [server/README.md](server/README.md) |
+| Şikâyet, kaldırma ve engelleme | Sunucu, widget ve sözleşme testleriyle denendi; yeni ekranlara web önizlemede gözle bakıldı. Simülatör ve emülatör akışları bu ekranları kapsamaz; gerçek cihazda denenmedi |
+| Sunucu (`server/`, .NET 10 + PostgreSQL) | 1127 sunucu testi yerel makinede ve GitHub CI'da (Linux) geçti (13 Aralık 2026). `test/contract` altındaki 53 Dart sözleşme testi, demo veriyle açılmış sunucuya karşı yerelde ve CI'da 53/53 geçti. SMS kötüye kullanım korumaları (bekleme, telefon/ağ/genel sınırlar, kilit) canlı sunucuda gerçek eşiklerle denendi (21/21); bu denemede bulunan bir kilitleme açığı kapatıldı. CI'da ([`server.yml`](.github/workflows/server.yml)) Docker imajı da derlendi, Production ayarlarıyla açıldı ve sağlık denetiminden geçti. VPS kurulumu, gerçek SMS (Verimor) ve gerçek cihaz denenmedi. Ayrıntı: [server/README.md](server/README.md) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
 Onay akışından önce Android emülatöründen alınan 39 ekran görüntüsü de gözle incelendi: bozuk yerleşim ya da taşma yok, açık/koyu tema ve büyük yazı doğru çiziliyor, günlükte çökme yok. İlk çalıştırmada iki görüntü (`16-ilan-kaldirildi`, `17-ilan-silindi`) Android'de bir kare geriden geliyordu (kapanan onay penceresi hâlâ görünüyordu); bu test aracının ekran yakalama gecikmesiydi, uygulama hatası değildi. Yakalamadan önce bir kare çizip kısa süre bekleyerek giderildi ve görüntülerde yeniden doğrulandı.
@@ -63,7 +64,7 @@ Simülatörde klavye taklit edilir; ekran klavyesinin davranışı, telefon aram
 
 İş akışı `main` dalına gönderimde, çekme isteklerinde ya da GitHub'daki Actions sekmesinden elle (Run workflow) başlar. Yalnızca `.md` dosyalarını değiştiren gönderimler onu başlatmaz.
 
-**Maliyet:** [GitHub'ın faturalama sayfasına](https://docs.github.com/en/billing/concepts/product-billing/github-actions) göre (Aralık 2026) ücretsiz planda özel depolar için ayda 12 ABD doları kullanım dahildir, macOS dakikası 0,062 dolardır. Akış testleriyle birlikte macOS işi yaklaşık 8 dakika sürdü; bu tarifeyle çalıştırma başına yaklaşık 0,55 dolar eder.
+**Maliyet:** [GitHub'ın faturalama sayfasına](https://docs.github.com/en/billing/concepts/product-billing/github-actions) göre (Aralık 2026) ücretsiz planda özel depolar için ayda 12 ABD doları kullanım dahildir, macOS dakikası 0,062 dolardır. Akış testleriyle birlikte macOS işi yaklaşık 11 dakika sürdü (13 Aralık 2026); bu tarifeyle çalıştırma başına yaklaşık 0,68 dolar eder.
 
 ### Android
 
@@ -80,7 +81,7 @@ Release derlemesi (`flutter build apk --release`) **JDK 21** ister: JDK 17 ile A
 `.github/workflows/android.yml` iki işi ucuz Linux makinesinde, birbirinden bağımsız çalıştırır:
 
 1. **Android derleme:** debug APK, release APK (R8 küçültmesiyle) ve release AAB derlenir; boyutlar iş özetine yazılır.
-2. **Android emülatör:** API 34, x86_64, Pixel 6 profilli emülatörde `integration_test/app_flow_test.dart` akışları `flutter drive` ile koşar; ekran görüntüleri ve `logcat` `android-emulator` adlı çıktı olarak saklanır.
+2. **Android emülatör:** API 34, x86_64, Pixel 2 profilli emülatörde `integration_test/app_flow_test.dart` akışları `flutter drive` ile koşar; ekran görüntüleri ve `logcat` `android-emulator` adlı çıktı olarak saklanır.
 
 Akış testleri `variant: ios` ile yazıldığından Android emülatöründe de iOS davranışını taklit eder; amaç, uygulamanın gerçek Android motorunda ve eklentileriyle açılıp akışları tamamlayabildiğini görmektir. Android'e özgü görünüm ve davranış (geri tuşu, sistem yazı boyutu, klavye) gerçek telefonda denenmelidir. Release derlemesi şimdilik debug anahtarıyla imzalanır ([yayın öncesi](#yayın-öncesi-yapılacaklar)).
 
@@ -144,9 +145,8 @@ Görünüm sıcak, sakin ve yuvarlaktır (yumuşak tema). Tasarım yalnızca gö
 
 **Doğrulanmayanlar (yumuşak tasarım):**
 
-- iOS simülatörü ve Android emülatöründe yeni tasarımla çalıştırma ve ekran görüntüsü yoktur; GitHub Actions iş akışları ([iOS](#ios-doğrulaması-github-actions), [Android](#android-doğrulaması-github-actions)) yeni kodla henüz çalıştırılmadı.
 - Gerçek cihazda (iPhone, Android telefon) denenmedi: dokunma duyarlılığı, gölge ve yazı tipi görünümü ekranda gözle değerlendirilmedi.
-- Gözle kontrol Chrome tabanlı bir tarayıcı bölmesinde (web, 390×844) yapıldı; iOS'un kendi sistem yazı tipi yedeği, Dynamic Type ve Cupertino geçişleri bu yolla görülmedi. Büyük yazı (×2) yalnızca testlerle denendi, ekranda gözle bakılmadı.
+- Web'deki gözle kontrol Chrome tabanlı bir tarayıcı bölmesinde (390×844) yapıldı; iOS'un kendi sistem yazı tipi yedeği, Dynamic Type ve Cupertino geçişleri bu yolla görülmez. Büyük yazı (×2) web'de gözle incelenmedi; simülatör ve emülatör görüntülerinde incelendi.
 - Taşma testleri varsayılan test yazı tipiyle (Ahem, Nunito'dan geniştir) çalışır. Nunito ile de ayrıca bir kez koşuldu (ekran akışı ve yönetim testleri); taşma çıkmadı.
 
 **Bilinen küçük eksikler (bağımsız inceleme bulguları, düzeltilmedi):** Hepsi düşük önemde; "Önceden vardı" diye işaretlenenler tasarımdan bağımsızdır.
