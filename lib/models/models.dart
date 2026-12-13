@@ -9,6 +9,7 @@ export 'listing_details.dart';
 export 'moderation.dart';
 export 'registration.dart';
 export 'salary_range.dart';
+export 'saved_search.dart';
 export 'search_filter.dart';
 export 'service_area.dart';
 export 'user.dart';

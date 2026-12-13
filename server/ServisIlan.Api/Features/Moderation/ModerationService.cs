@@ -22,7 +22,8 @@ public sealed class ModerationService(
     TimeProvider clock,
     INotificationService notifications,
     Paging paging,
-    ReviewSightings sightings)
+    ReviewSightings sightings,
+    SavedSearchAlerts alerts)
 {
     private const string PendingStatus = "pending";
 
@@ -78,6 +79,7 @@ public sealed class ModerationService(
 
         await SaveDecisionAsync(listing.Id, ModerationStatus.Pending, cancellationToken);
         await sightings.ForgetAsync(listing.Id, cancellationToken);
+        await alerts.TryNotifyAsync(listing.Id);
         return ListingMapper.ToResponse(listing, includeReview: true);
     }
 

@@ -5,6 +5,7 @@ import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
 import '../auth_repository.dart';
 import '../block_repository.dart';
+import '../saved_search_repository.dart';
 import '../company_repository.dart';
 import '../file_upload_repository.dart';
 import '../user_repository.dart';
@@ -144,6 +145,7 @@ class MockUserRepository implements UserRepository {
     db.favorites.remove(userId);
     db.notifications.remove(userId);
     db.userBlocks.remove(userId);
+    db.savedSearches.remove(userId);
     for (final blocks in db.userBlocks.values) {
       blocks.remove(userId);
     }
@@ -206,6 +208,52 @@ class MockBlockRepository implements BlockRepository {
   @override
   Future<void> unblock(String userId) =>
       db.write(() => db.userBlocks[db.currentAccount.user.id]?.remove(userId));
+}
+
+class MockSavedSearchRepository implements SavedSearchRepository {
+  MockSavedSearchRepository(this.db);
+
+  final MockDatabase db;
+
+  @override
+  Future<List<SavedSearch>> list() =>
+      db.run(() => [...?db.savedSearches[db.currentAccount.user.id]]);
+
+  @override
+  Future<SavedSearch> create(SearchFilter filter) => db.write(() {
+    final userId = db.currentAccount.user.id;
+    if (!filter.canAlert) {
+      throw const AppException(
+        'Haber verilebilmesi için en az bir süzgeç seçin.',
+        code: 'validation_error',
+      );
+    }
+    final searches = db.savedSearches[userId] ??= [];
+    for (final existing in searches) {
+      if (existing.filter.sameAlert(filter)) return existing;
+    }
+    if (searches.length >= maxSavedSearches) {
+      throw const AppException(
+        'En fazla $maxSavedSearches arama için haber alabilirsiniz. '
+        'Önce birini silin.',
+        code: 'limit_reached',
+      );
+    }
+    final saved = SavedSearch(
+      id: db.nextId('s'),
+      filter: filter.forAlert,
+      createdAt: db.clock(),
+    );
+    searches.insert(0, saved);
+    return saved;
+  });
+
+  @override
+  Future<void> delete(String id) => db.write(
+    () => db.savedSearches[db.currentAccount.user.id]?.removeWhere(
+      (s) => s.id == id,
+    ),
+  );
 }
 
 class MockFileUploadRepository implements FileUploadRepository {

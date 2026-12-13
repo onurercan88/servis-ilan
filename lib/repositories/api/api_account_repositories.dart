@@ -7,6 +7,7 @@ import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../auth_repository.dart';
 import '../block_repository.dart';
+import '../saved_search_repository.dart';
 import '../company_repository.dart';
 import '../file_upload_repository.dart';
 import '../user_repository.dart';
@@ -137,6 +138,27 @@ class ApiBlockRepository implements BlockRepository {
 
   @override
   Future<void> unblock(String userId) => api.delete('/api/blocks/$userId');
+}
+
+class ApiSavedSearchRepository implements SavedSearchRepository {
+  ApiSavedSearchRepository(this.api);
+
+  final ApiClient api;
+
+  @override
+  Future<List<SavedSearch>> list() async => [
+    for (final item in await api.get('/api/saved-searches') as List)
+      SavedSearch.fromJson(item as _Json),
+  ];
+
+  @override
+  Future<SavedSearch> create(SearchFilter filter) async => SavedSearch.fromJson(
+    await api.post('/api/saved-searches', data: filter.forAlert.toQuery())
+        as _Json,
+  );
+
+  @override
+  Future<void> delete(String id) => api.delete('/api/saved-searches/$id');
 }
 
 class ApiUserRepository implements UserRepository {

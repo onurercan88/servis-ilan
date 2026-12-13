@@ -131,6 +131,7 @@ class MockModerationRepository implements ModerationRepository {
           '“${approved.title}” ilanınız yayına alındı. '
               '${AppConfig.listingLifetime.inDays} gün görünecek.',
         );
+        db.announce(approved);
         return approved;
       });
 

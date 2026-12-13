@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
+import '../../providers/saved_search_providers.dart';
 import '../../providers/search_provider.dart';
+import '../../providers/session_provider.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/listing_card.dart';
 import 'filter_sheet.dart';
@@ -183,6 +187,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ],
               ),
             ),
+          if (filter.canAlert) _AlertButton(filter),
           Expanded(
             child: PullToRefresh(
               onRefresh: () => ref.refresh(searchResultsProvider.future),
@@ -233,6 +238,58 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Geçerli süzgeç için alarm kurar; kuruluysa ayarlardaki listeye götürür.
+class _AlertButton extends ConsumerWidget {
+  const _AlertButton(this.filter);
+
+  final SearchFilter filter;
+
+  Future<void> _save(BuildContext context, WidgetRef ref) async {
+    if (ref.read(accountProvider) == null) {
+      await showLoginSheet(
+        context,
+        'Yeni ilanlardan haber almak için giriş yapın.',
+      );
+      return;
+    }
+    try {
+      await ref.read(savedSearchActionsProvider).create(filter);
+      if (context.mounted) {
+        showMessage(context, 'Uyan yeni ilan yayınlanınca haber vereceğiz.');
+      }
+    } catch (error) {
+      if (context.mounted) showMessage(context, errorMessage(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved =
+        ref
+            .watch(savedSearchesProvider)
+            .value
+            ?.any((s) => s.filter.sameAlert(filter)) ??
+        false;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: saved
+            ? TextButton.icon(
+                onPressed: () => context.push('/account/settings'),
+                icon: const Icon(Icons.notifications_active),
+                label: const Text('Haber vereceğiz · Yönet'),
+              )
+            : TextButton.icon(
+                onPressed: () => _save(context, ref),
+                icon: const Icon(Icons.notification_add_outlined),
+                label: const Text('Bu arama için haber ver'),
+              ),
       ),
     );
   }

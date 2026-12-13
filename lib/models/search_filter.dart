@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import '../core/utils/turkish.dart';
 import 'enums.dart';
 import 'listing.dart';
+import 'salary_range.dart';
 
 enum CapacityRange {
   upTo16('1-16 kişi', 1, 16),
@@ -46,6 +49,28 @@ class SearchFilter {
     this.salaryMin,
     this.salaryMax,
   });
+
+  /// [toQuery] biçiminden (kayıtlı arama) süzgeç.
+  factory SearchFilter.fromQuery(Map<String, dynamic> json) {
+    T? named<T extends Enum>(List<T> values, String key) =>
+        values.asNameMap()[json[key]];
+    return SearchFilter(
+      query: json['q'] as String? ?? '',
+      type: named(ListingType.values, 'type'),
+      province: json['province'] as String?,
+      districts: [...?(json['district'] as List?)?.cast<String>()],
+      vehicleType: named(VehicleType.values, 'vehicleType'),
+      capacity: CapacityRange.values
+          .where(
+            (c) => c.min == json['capacityMin'] && c.max == json['capacityMax'],
+          )
+          .firstOrNull,
+      timeBand: named(TimeBand.values, 'timeBand'),
+      experience: named(Experience.values, 'experience'),
+      salaryMin: (json['salaryMin'] as num?)?.toInt(),
+      salaryMax: (json['salaryMax'] as num?)?.toInt(),
+    );
+  }
 
   final String query;
   final ListingType? type;
@@ -126,6 +151,42 @@ class SearchFilter {
     'salaryMin': ?salaryMin,
     'salaryMax': ?salaryMax,
   };
+
+  /// Alarm olarak saklanan hali (sunucuyla aynı kurallar): "yalnızca yeni"
+  /// anlamsızdır, ilçe ilsiz süzmez, sözcük içermeyen metin süzmez; ilçeler
+  /// sıralıdır.
+  SearchFilter get forAlert => SearchFilter(
+    query: query.trim(),
+    type: type,
+    province: province,
+    districts: province == null ? const [] : ([...districts]..sort()),
+    vehicleType: vehicleType,
+    capacity: capacity,
+    timeBand: timeBand,
+    experience: experience,
+    salaryMin: salaryMin,
+    salaryMax: salaryMax,
+  );
+
+  /// Boş süzgeç her ilanda bildirim üretirdi: en az bir koşul gerekir.
+  bool get canAlert => forAlert.toQuery().isNotEmpty;
+
+  bool sameAlert(SearchFilter other) =>
+      jsonEncode(forAlert.toQuery()) == jsonEncode(other.forAlert.toQuery());
+
+  /// Kayıtlı arama listesindeki tek satırlık özet.
+  String get summary => [
+    if (query.trim().isNotEmpty) '“${query.trim()}”',
+    ?type?.label,
+    if (province != null)
+      districts.isEmpty ? province! : '$province (${districts.join(', ')})',
+    ?vehicleType?.label,
+    ?capacity?.label,
+    ?timeBand?.label,
+    if (experience != null) 'Deneyim: ${experience!.label}',
+    if (salaryMin != null || salaryMax != null)
+      SalaryRange(min: salaryMin, max: salaryMax).label,
+  ].join(' · ');
 
   /// Mock arama mantığı. Sunucu tarafı aynı kuralları uygulamalıdır.
   bool matches(Listing listing, DateTime now) {

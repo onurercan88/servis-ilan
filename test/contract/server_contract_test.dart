@@ -53,6 +53,7 @@ void main() {
     group('(j) yaşam döngüsü', lifecycleTests);
     group('(k) dosya yükleme', fileTests);
     group('(l) kaldırma ve engelleme', blockingTests);
+    group('(m) arama alarmı', savedSearchTests);
   }, skip: serverUrl.isEmpty ? _skipReason : null);
 }
 
@@ -2288,5 +2289,60 @@ void blockingTests() {
       viewer.blocks.block(viewer.account.user.id),
       'validation_error',
     );
+  });
+}
+
+void savedSearchTests() {
+  contractTest('alarm kaydedilir, listelenir, sınırlanır ve silinir', () async {
+    final driver = await newDriver();
+    const filter = SearchFilter(
+      query: 'Kadıköy',
+      type: ListingType.vehicleWanted,
+      province: 'İstanbul',
+      districts: ['Üsküdar', 'Kadıköy'],
+      vehicleType: VehicleType.minibus,
+      capacity: CapacityRange.from17To29,
+      timeBand: TimeBand.morning,
+      experience: Experience.oneToThree,
+      onlyNew: true,
+      salaryMin: 45000,
+      salaryMax: 90000,
+    );
+
+    final saved = await driver.searches.create(filter);
+    expect(saved.filter.sameAlert(filter), isTrue);
+    expect((await driver.searches.create(filter)).id, saved.id);
+
+    await driver.searches.create(const SearchFilter(province: 'Ankara'));
+    await driver.searches.create(const SearchFilter(province: 'İzmir'));
+    await expectCode(
+      driver.searches.create(const SearchFilter(province: 'Bursa')),
+      'limit_reached',
+    );
+    await expectCode(
+      driver.searches.create(const SearchFilter(onlyNew: true)),
+      'validation_error',
+    );
+
+    final stored = await driver.searches.list();
+    expect(stored, hasLength(3));
+    expect(stored.last.filter.summary, saved.filter.summary);
+    await driver.searches.delete(saved.id);
+    expect(await driver.searches.list(), hasLength(2));
+  });
+
+  contractTest('uyan ilan onaylanınca bildirim gelir', () async {
+    final tag = randomTag();
+    final owner = await newFirma(tag: tag);
+    final watcher = await newDriver();
+    await watcher.searches.create(SearchFilter(query: tag));
+
+    final listing = await createAndApprove(owner, vehicleWantedInput(tag));
+
+    final matches = [
+      for (final n in await watcher.notifications.list())
+        if (n.type == NotificationType.savedSearchMatch) n,
+    ];
+    expect(matches.single.listingId, listing.id);
   });
 }

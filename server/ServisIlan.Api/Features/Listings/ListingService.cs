@@ -28,6 +28,7 @@ public sealed class ListingService(
     Paging paging,
     ReviewSightings sightings,
     UserQuotaSubject quotaSubject,
+    SavedSearchAlerts alerts,
     IOptions<AbuseOptions> abuse,
     IOptions<ListingLimitsOptions> limits,
     ILogger<ListingService> logger)
@@ -152,6 +153,12 @@ public sealed class ListingService(
         db.Listings.Add(listing);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        if (listing.Moderation == ModerationStatus.Approved)
+        {
+            await transaction.DisposeAsync();
+            await alerts.TryNotifyAsync(listing.Id);
+        }
+
         return ListingMapper.ToResponse(listing, includeReview: true);
     }
 
@@ -212,6 +219,12 @@ public sealed class ListingService(
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        if (listing.Moderation == ModerationStatus.Approved)
+        {
+            await transaction.DisposeAsync();
+            await alerts.TryNotifyAsync(listing.Id);
+        }
+
         return ListingMapper.ToResponse(listing, includeReview: true);
     }
 
@@ -273,6 +286,9 @@ public sealed class ListingService(
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        // Yayından kaldırılmışken onaylanan ilan henüz duyurulmamıştır; duyurulmuş ilan tekrar duyurulmaz.
+        await transaction.DisposeAsync();
+        await alerts.TryNotifyAsync(listing.Id);
         return ListingMapper.ToResponse(listing, includeReview: true);
     }
 

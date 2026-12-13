@@ -81,6 +81,7 @@ class Session {
     notifications = ApiNotificationRepository(api);
     moderation = ApiModerationRepository(api);
     blocks = ApiBlockRepository(api);
+    searches = ApiSavedSearchRepository(api);
   }
 
   final MemoryTokenStorage tokens;
@@ -95,6 +96,7 @@ class Session {
   late final ApiNotificationRepository notifications;
   late final ApiModerationRepository moderation;
   late final ApiBlockRepository blocks;
+  late final ApiSavedSearchRepository searches;
 
   /// Sunucu oturumu reddedip anahtar silindiğinde artan sayaç.
   int unauthorizedCalls = 0;

@@ -129,6 +129,19 @@ internal sealed class ListingReportConfiguration : IEntityTypeConfiguration<List
     }
 }
 
+internal sealed class SavedSearchConfiguration : IEntityTypeConfiguration<SavedSearch>
+{
+    public void Configure(EntityTypeBuilder<SavedSearch> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Criteria).HasMaxLength(4000).IsRequired();
+        b.Property(x => x.Province).HasMaxLength(60);
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.UserId, x.CreatedAt }).HasDatabaseName("ix_saved_searches_user_created");
+        b.HasIndex(x => new { x.Province, x.Type }).HasDatabaseName("ix_saved_searches_prefilter");
+    }
+}
+
 internal sealed class UserBlockConfiguration : IEntityTypeConfiguration<UserBlock>
 {
     public void Configure(EntityTypeBuilder<UserBlock> b)

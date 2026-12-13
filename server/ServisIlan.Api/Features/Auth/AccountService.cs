@@ -135,6 +135,7 @@ public sealed class AccountService(
         // Hesap satırı silinmez (kimliksizleşir): engel kayıtları iki yönde de burada silinir.
         await db.UserBlocks.Where(b => b.BlockerId == userId || b.BlockedId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Notifications.Where(n => n.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.SavedSearches.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.AuthTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.OtpChallenges.Where(c => c.Phone == phone).ExecuteDeleteAsync(cancellationToken);
         await db.ListingReports.Where(r => r.ReporterId == userId)

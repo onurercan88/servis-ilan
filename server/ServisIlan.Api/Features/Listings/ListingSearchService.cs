@@ -26,6 +26,21 @@ public sealed record SearchCriteria(
     int? SalaryMax,
     int? Limit);
 
+/// <summary>Doğrulanmış arama süzgeci. Arama ve arama alarmı aynı süzgeci kullanır.</summary>
+public sealed record ListingFilter(
+    string Text,
+    ListingType? Type,
+    string? Province,
+    string[] Districts,
+    VehicleType? VehicleType,
+    int? CapacityMin,
+    int? CapacityMax,
+    TimeBand? TimeBand,
+    Experience? Experience,
+    bool OnlyNew,
+    int? SalaryMin,
+    int? SalaryMax);
+
 /// <summary>
 /// GET /api/search/listings. Kurallar SearchFilter.matches (istemci mock'u) ile BİREBİR aynıdır; yalnızca onaylı, yayındaki
 /// ve süresi dolmamış ilanlar aranır; en yeni önce; sonuç sayısı sınırlıdır. Tek SQL sorgusudur (N+1 yok); arama metni
@@ -45,7 +60,17 @@ public sealed class ListingSearchService(
     {
         var options = limits.Value;
         var now = clock.GetUtcNow();
+        var filter = Parse(criteria, options);
+        var query = Apply(db.Listings.AsNoTracking().Public(now).VisibleTo(db, current.UserId), filter, now);
 
+        var take = Math.Min(paging.Clamp(criteria.Limit ?? options.SearchResultMax), options.SearchResultMax);
+        var rows = await query.NewestFirst().Take(take).ToListAsync(cancellationToken);
+        return ListingMapper.ToResponses(rows, _ => false);
+    }
+
+    /// <summary>İstek parametrelerini denetler; geçersiz değer 400'dür.</summary>
+    public static ListingFilter Parse(SearchCriteria criteria, ListingLimitsOptions options)
+    {
         var text = criteria.Q?.Trim() ?? "";
         if (text.Length > options.SearchQueryMaxLength)
         {
@@ -73,16 +98,23 @@ public sealed class ListingSearchService(
         RequireNonNegative(criteria.SalaryMin, "salaryMin");
         RequireNonNegative(criteria.SalaryMax, "salaryMax");
 
-        var query = db.Listings.AsNoTracking().Public(now).VisibleTo(db, current.UserId);
+        return new ListingFilter(
+            text, type, province, districts, vehicleType, criteria.CapacityMin, criteria.CapacityMax, timeBand, experience,
+            criteria.OnlyNew == true, criteria.SalaryMin, criteria.SalaryMax);
+    }
 
-        if (type is { } wantedType)
+    /// <summary>Süzgeci sorguya uygular (görünürlük ve sıralama çağıranındır).</summary>
+    public static IQueryable<Listing> Apply(IQueryable<Listing> query, ListingFilter filter, DateTimeOffset now)
+    {
+        if (filter.Type is { } wantedType)
         {
             query = query.Where(l => l.Type == wantedType);
         }
 
-        if (province is not null)
+        if (filter.Province is { } province)
         {
             // Aranan ildeki ilan ya da güzergâhın varış ili; ilçe verilmişse ilçe listesi boş (ilin tamamı) ya da kesişen ilan.
+            var districts = filter.Districts;
             query = districts.Length == 0
                 ? query.Where(l => l.Province == province || l.DestinationProvince == province)
                 : query.Where(l =>
@@ -91,55 +123,53 @@ public sealed class ListingSearchService(
                         (l.DestinationDistricts.Length == 0 || l.DestinationDistricts.Any(d => districts.Contains(d)))));
         }
 
-        if (vehicleType is { } wantedVehicle)
+        if (filter.VehicleType is { } wantedVehicle)
         {
             query = query.Where(l => l.VehicleType == wantedVehicle);
         }
 
-        if (criteria.CapacityMin is not null || criteria.CapacityMax is not null)
+        if (filter.CapacityMin is not null || filter.CapacityMax is not null)
         {
             // Kapasitesi olmayan ilan (şoför/hostes) kapasite süzgecinde elenir.
-            var min = criteria.CapacityMin ?? 0;
-            var max = criteria.CapacityMax ?? int.MaxValue;
+            var min = filter.CapacityMin ?? 0;
+            var max = filter.CapacityMax ?? int.MaxValue;
             query = query.Where(l => l.Capacity != null && l.Capacity >= min && l.Capacity <= max);
         }
 
-        if (timeBand is { } wantedBand)
+        if (filter.TimeBand is { } wantedBand)
         {
             query = query.Where(l => l.TimeBand == wantedBand);
         }
 
-        if (experience is { } level)
+        if (filter.Experience is { } level)
         {
             query = WithExperience(query, level);
         }
 
-        if (criteria.OnlyNew == true)
+        if (filter.OnlyNew)
         {
             var since = now - ListingRules.NewWindow;
             query = query.Where(l => l.PublishedAt >= since);
         }
 
-        if (criteria.SalaryMin is not null || criteria.SalaryMax is not null)
+        if (filter.SalaryMin is not null || filter.SalaryMax is not null)
         {
             // SalaryRange.overlaps: ücreti olmayan elenir; üst sınırı olmayan (min ve üzeri) sınırsızdır; tek değerli aralık alt = üst = o değer.
-            var wantedMin = criteria.SalaryMin;
-            var wantedMax = criteria.SalaryMax;
+            var wantedMin = filter.SalaryMin;
+            var wantedMax = filter.SalaryMax;
             query = query.Where(l =>
                 (l.SalaryMin != null || l.SalaryMax != null) &&
                 (wantedMin == null || l.SalaryMax == null || l.SalaryMax >= wantedMin) &&
                 (wantedMax == null || (l.SalaryMin ?? l.SalaryMax) <= wantedMax));
         }
 
-        foreach (var word in TurkishText.Words(text).Take(MaxWords))
+        foreach (var word in TurkishText.Words(filter.Text).Take(MaxWords))
         {
             var pattern = $"%{EscapeLike(word)}%";
             query = query.Where(l => EF.Functions.Like(l.SearchText + " " + l.OwnerSearch, pattern, "\\"));
         }
 
-        var take = Math.Min(paging.Clamp(criteria.Limit ?? options.SearchResultMax), options.SearchResultMax);
-        var rows = await query.NewestFirst().Take(take).ToListAsync(cancellationToken);
-        return ListingMapper.ToResponses(rows, _ => false);
+        return query;
     }
 
     /// <summary>
