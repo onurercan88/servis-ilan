@@ -26,6 +26,12 @@ public class ModerationAccessTests(ModerationApiFactory factory) : IClassFixture
         new("moderators", HttpMethod.Get, "/api/admin/moderators", null, true, HttpStatusCode.OK),
         new("search", HttpMethod.Get, "/api/admin/users?query=zzzz", null, true, HttpStatusCode.OK),
         new("set-moderator", HttpMethod.Put, $"/api/admin/users/{Unknown}/moderator", """{"enabled":true}""", true, HttpStatusCode.NotFound),
+        new("remove", HttpMethod.Post, $"/api/moderation/listings/{Unknown}/remove", """{"reason":"Eksik bilgi var"}""", false, HttpStatusCode.NotFound),
+        new("reports", HttpMethod.Get, "/api/moderation/reports", null, false, HttpStatusCode.OK),
+        new("report-count", HttpMethod.Get, "/api/moderation/reports/count", null, false, HttpStatusCode.OK),
+        new("dismiss", HttpMethod.Post, $"/api/moderation/listings/{Unknown}/reports/dismiss", null, false, HttpStatusCode.NotFound),
+        new("blocked", HttpMethod.Get, "/api/admin/users/blocked", null, true, HttpStatusCode.OK),
+        new("set-blocked", HttpMethod.Put, $"/api/admin/users/{Unknown}/blocked", """{"enabled":true}""", true, HttpStatusCode.NotFound),
     ];
 
     public static TheoryData<string> Names => new(Endpoints.Select(e => e.Name).ToArray());

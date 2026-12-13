@@ -6,12 +6,15 @@ import '../../../core/errors/app_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/models.dart';
+import '../../../providers/block_providers.dart';
 import '../../../providers/core_providers.dart';
 import '../../../providers/favorites_provider.dart';
 import '../../../providers/listing_providers.dart';
+import '../../../providers/moderation_providers.dart';
 import '../../../providers/session_provider.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/listing_card.dart';
+import '../../admin/reject_sheet.dart';
 import '../listing_info.dart';
 import '../owner_actions.dart';
 import '../../../shared/widgets/tonal.dart';
@@ -117,6 +120,77 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
   Future<void> _delete(Listing listing) async {
     final router = GoRouter.of(context);
     if (await deleteListing(context, ref, listing)) router.pop();
+  }
+
+  /// İsteği çalıştırır; sonucu ya da hatayı kısaca bildirir.
+  Future<void> _run(Future<void> Function() action, String done) async {
+    try {
+      await action();
+      if (mounted) showMessage(context, done);
+    } catch (error) {
+      if (mounted) showMessage(context, errorMessage(error));
+    }
+  }
+
+  Future<void> _block(Listing listing) async {
+    if (!ref.read(sessionProvider).isSignedIn) {
+      await showLoginSheet(context, 'Engellemek için giriş yapın.');
+      return;
+    }
+    final approved = await confirm(
+      context,
+      title: 'İlan sahibini engelle',
+      message:
+          '“${listing.ownerName}” ilanlarını listelerde, aramada ve '
+          'favorilerinizde görmezsiniz. Hesabım > Engellediklerim bölümünden '
+          'geri alabilirsiniz.',
+      confirmLabel: 'Engelle',
+      destructive: true,
+    );
+    if (!approved || !mounted) return;
+    await _run(
+      () => ref.read(blockActionsProvider).block(listing.ownerId),
+      'Engellendi.',
+    );
+  }
+
+  Future<void> _unblock(Listing listing) => _run(
+    () => ref.read(blockActionsProvider).unblock(listing.ownerId),
+    'Engel kaldırıldı.',
+  );
+
+  Future<void> _remove(Listing listing) async {
+    final result = await showRemoveSheet(context, listing);
+    if (result == null || !mounted) return;
+    if (result == true) {
+      showMessage(context, 'İlan yayından kaldırıldı.');
+      return;
+    }
+    // Başkası ilgilenmiş ya da ilan değişmiş: güncel hali getirilir.
+    showMessage(context, errorMessage(result));
+    ref.invalidate(listingProvider(widget.listingId));
+  }
+
+  /// Yönetici: ilan sahibinin hesabını engeller ya da engeli kaldırır.
+  Future<void> _setAccountBlocked(Listing listing, bool blocked) async {
+    final approved = await confirm(
+      context,
+      title: blocked ? 'Hesabı engelle' : 'Hesap engelini kaldır',
+      message: blocked
+          ? '“${listing.ownerName}” hesabının oturumu kapanır, ilanları '
+                'görünmez olur ve varsa moderatör yetkisi alınır.'
+          : '“${listing.ownerName}” yeniden giriş yapabilir ve ilanları '
+                'görünür olur.',
+      confirmLabel: blocked ? 'Engelle' : 'Engeli kaldır',
+      destructive: blocked,
+    );
+    if (!approved || !mounted) return;
+    await _run(
+      () => ref
+          .read(moderationActionsProvider)
+          .setBlocked(listing.ownerId, blocked: blocked),
+      blocked ? 'Hesap engellendi.' : 'Hesap engeli kaldırıldı.',
+    );
   }
 
   Widget _ownerCard(Listing listing) {
@@ -274,6 +348,29 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     final moderated =
         listing != null && listing.moderation != ModerationStatus.approved;
     final theme = Theme.of(context);
+    final canRemove =
+        listing != null &&
+        !isOwner &&
+        !moderated &&
+        (account?.canModerate ?? false);
+    final isAdmin = !isOwner && (account?.isAdmin ?? false);
+    final accountBlocked =
+        listing != null &&
+        isAdmin &&
+        (ref
+                .watch(blockedAccountsProvider)
+                .value
+                ?.any((user) => user.id == listing.ownerId) ??
+            false);
+    // Kullanıcının kendi engeli: iletişim ve favori eylemleri gizlenir.
+    final iBlocked =
+        listing != null &&
+        !isOwner &&
+        (ref
+                .watch(blockedUsersProvider)
+                .value
+                ?.any((user) => user.userId == listing.ownerId) ??
+            false);
 
     return Scaffold(
       appBar: AppBar(
@@ -293,6 +390,28 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                   value: () => _delete(listing),
                   child: const Text('İlanı sil'),
                 ),
+              ],
+            ),
+          if (listing != null && (canRemove || isAdmin))
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'Yetkili işlemleri',
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onSelected: (action) => action(),
+              itemBuilder: (_) => [
+                if (canRemove)
+                  PopupMenuItem(
+                    value: () => _remove(listing),
+                    child: const Text('Yayından kaldır'),
+                  ),
+                if (isAdmin)
+                  PopupMenuItem(
+                    value: () => _setAccountBlocked(listing, !accountBlocked),
+                    child: Text(
+                      accountBlocked
+                          ? 'Hesap engelini kaldır'
+                          : 'Hesabı engelle',
+                    ),
+                  ),
               ],
             ),
         ],
@@ -332,6 +451,15 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                   ),
                   const SizedBox(height: AppSpacing.lg),
                 ],
+                if (iBlocked) ...[
+                  const InfoBanner(
+                    icon: Icons.block,
+                    text:
+                        'Bu ilan sahibini engellediniz. İlanları listelerde, '
+                        'aramada ve favorilerinizde görünmez.',
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TypeBadge(item.type),
@@ -355,7 +483,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                 ListingInfo(item),
                 if (!isOwner && !moderated) ...[
                   const SizedBox(height: AppSpacing.md),
-                  _phoneCard(item, active),
+                  if (!iBlocked) _phoneCard(item, active),
                   const SizedBox(height: AppSpacing.sm),
                   TextButton.icon(
                     onPressed: () => account == null
@@ -367,6 +495,13 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                     icon: const Icon(Icons.flag_outlined),
                     label: const Text('Şikâyet Et'),
                   ),
+                  TextButton.icon(
+                    onPressed: () => iBlocked ? _unblock(item) : _block(item),
+                    icon: const Icon(Icons.block),
+                    label: Text(
+                      iBlocked ? 'Engeli kaldır' : 'Bu ilan sahibini engelle',
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -377,7 +512,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
           ? null
           : isOwner
           ? _ownerBar(listing, state!)
-          : moderated
+          : moderated || iBlocked
           ? null
           : _contactBar(listing, active),
     );

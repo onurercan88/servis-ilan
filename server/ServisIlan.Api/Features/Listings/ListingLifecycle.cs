@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ServisIlan.Api.Data;
 using ServisIlan.Api.Domain;
 using ServisIlan.Api.Infrastructure.Text;
 
@@ -89,6 +90,12 @@ public static class ListingLifecycle
     /// <summary>Onaylı ve sahibi etkin ilan; yayın durumu ve süre aranmaz (detay, favori, şikâyet için).</summary>
     public static IQueryable<Listing> Approved(this IQueryable<Listing> listings) =>
         listings.Where(l => l.Moderation == ModerationStatus.Approved && l.Owner!.Status == UserStatus.Active);
+
+    /// <summary>Bakanın engellediği kullanıcıların ilanları elenir (tek yönlü). Anonimde süzgeç yoktur.</summary>
+    public static IQueryable<Listing> VisibleTo(this IQueryable<Listing> listings, AppDbContext db, Guid? viewerId) =>
+        viewerId is { } viewer
+            ? listings.Where(l => !db.UserBlocks.Any(b => b.BlockerId == viewer && b.BlockedId == l.OwnerId))
+            : listings;
 
     /// <summary>En yeni yayınlanan önce (kararlı: eşit zamanda yeni kimlik önce).</summary>
     public static IOrderedQueryable<Listing> NewestFirst(this IQueryable<Listing> listings) =>

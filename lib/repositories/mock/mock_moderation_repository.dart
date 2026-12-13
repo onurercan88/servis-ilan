@@ -15,6 +15,9 @@ const _forbidden = AppException(
 /// Arama sonucu üst sınırı.
 const _searchLimit = 20;
 
+/// Şikâyet listesinde ilan başına taşınan en yeni şikâyet sayısı.
+const _reportsPerListing = 20;
+
 /// Sunucu kurallarını taklit eder: yetki kontrolü arayüzden bağımsız burada
 /// yapılır.
 class MockModerationRepository implements ModerationRepository {
@@ -42,7 +45,8 @@ class MockModerationRepository implements ModerationRepository {
             (l) =>
                 l.moderation == ModerationStatus.pending &&
                 l.status == ListingStatus.published &&
-                l.ownerId != moderator.user.id,
+                l.ownerId != moderator.user.id &&
+                !db.blockedAccounts.contains(l.ownerId),
           )
           .toList()
         ..sort((a, b) => a.submittedAt.compareTo(b.submittedAt));
@@ -75,6 +79,12 @@ class MockModerationRepository implements ModerationRepository {
         code: 'invalid_state',
       );
     }
+    _checkSeenVersion(listing, submittedAt);
+    return listing;
+  }
+
+  /// Yetkilinin ekranda gördüğü sürüm eskiyse karar verilmez.
+  void _checkSeenVersion(Listing listing, DateTime? submittedAt) {
     if (submittedAt != null &&
         !submittedAt.isAtSameMomentAs(listing.submittedAt)) {
       throw const AppException(
@@ -82,7 +92,6 @@ class MockModerationRepository implements ModerationRepository {
         code: 'conflict',
       );
     }
-    return listing;
   }
 
   void _notifyOwner(
@@ -138,12 +147,9 @@ class MockModerationRepository implements ModerationRepository {
     }
     final listing = _reviewable(listingId, reviewer, submittedAt);
     final cleanReason = reason.trim();
-    final rejected = db.listings[listingId] = listing.copyWith(
-      moderation: ModerationStatus.rejected,
-      rejectionReason: () => cleanReason,
-      reviewedAt: () => db.clock(),
-      reviewedByName: () => reviewer.user.publicName,
-    );
+    final rejected = _markRejected(listing, cleanReason, reviewer);
+    // Onay kapatmaz; yayından kalkan içeriğin açık şikâyetleri kapanır.
+    _resolveReports(listingId);
     _notifyOwner(
       rejected,
       NotificationType.listingRejected,
@@ -151,6 +157,156 @@ class MockModerationRepository implements ModerationRepository {
       '“${rejected.title}” ilanınız onaylanmadı. Sebep: $cleanReason',
     );
     return rejected;
+  });
+
+  Listing _markRejected(Listing listing, String reason, Account reviewer) =>
+      db.listings[listing.id] = listing.copyWith(
+        moderation: ModerationStatus.rejected,
+        rejectionReason: () => reason,
+        reviewedAt: () => db.clock(),
+        reviewedByName: () => reviewer.user.publicName,
+      );
+
+  @override
+  Future<Listing> remove(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  }) => db.write(() {
+    final reviewer = _moderator();
+    final problem = validateRejectionReason(reason);
+    if (problem != null) {
+      throw AppException(problem, code: 'invalid_reason');
+    }
+    final listing = db.listings[listingId];
+    if (listing == null) {
+      throw const AppException('İlan bulunamadı.', code: 'not_found');
+    }
+    if (listing.ownerId == reviewer.user.id) {
+      throw const AppException(
+        'Kendi ilanınızı bu yolla kaldıramazsınız.',
+        code: 'forbidden',
+      );
+    }
+    if (listing.moderation != ModerationStatus.approved) {
+      throw const AppException(
+        'Yalnızca onaylanmış ilan yayından kaldırılabilir.',
+        code: 'invalid_state',
+      );
+    }
+    _checkSeenVersion(listing, submittedAt);
+    final cleanReason = reason.trim();
+    final removed = _markRejected(listing, cleanReason, reviewer);
+    _resolveReports(listingId);
+    _notifyOwner(
+      removed,
+      NotificationType.listingRejected,
+      'İlanınız yayından kaldırıldı',
+      '“${removed.title}” ilanınız yayından kaldırıldı. Sebep: $cleanReason',
+    );
+    return removed;
+  });
+
+  /// Açık şikâyetler; [until] doluysa yalnızca o zamana kadar gelenler.
+  void _resolveReports(String listingId, {DateTime? until}) {
+    for (final report in db.reports) {
+      if (report['listingId'] != listingId || report['resolvedAt'] != null) {
+        continue;
+      }
+      if (until != null &&
+          DateTime.parse(report['createdAt'] as String).isAfter(until)) {
+        continue;
+      }
+      report['resolvedAt'] = db.clock().toIso8601String();
+    }
+  }
+
+  /// Açık şikâyeti olan yayınlanmış ilanlar, en uzun süredir bekleyen önce.
+  List<ReportedListing> _reported(Account moderator) {
+    final open = <String, List<ReportEntry>>{};
+    for (final report in db.reports) {
+      if (report['resolvedAt'] != null) continue;
+      (open[report['listingId'] as String] ??= []).add(
+        ReportEntry.fromJson(report),
+      );
+    }
+    final rows = <(DateTime, ReportedListing)>[];
+    for (final MapEntry(key: id, value: entries) in open.entries) {
+      final listing = db.listings[id];
+      if (listing == null ||
+          listing.moderation != ModerationStatus.approved ||
+          listing.ownerId == moderator.user.id ||
+          db.blockedAccounts.contains(listing.ownerId)) {
+        continue;
+      }
+      entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      rows.add((
+        entries.last.createdAt,
+        ReportedListing(
+          listing: listing,
+          reportCount: entries.length,
+          reports: entries.take(_reportsPerListing).toList(),
+        ),
+      ));
+    }
+    rows.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final (_, row) in rows) row];
+  }
+
+  @override
+  Future<List<ReportedListing>> reports() =>
+      db.run(() => _reported(_moderator()));
+
+  @override
+  Future<int> reportedCount() => db.run(() => _reported(_moderator()).length);
+
+  @override
+  Future<void> dismissReports(String listingId, {DateTime? until}) =>
+      db.write(() {
+        final reviewer = _moderator();
+        final listing = db.listings[listingId];
+        if (listing == null) {
+          throw const AppException('İlan bulunamadı.', code: 'not_found');
+        }
+        if (listing.ownerId == reviewer.user.id) {
+          throw const AppException(
+            'Kendi ilanınıza gelen şikâyeti kapatamazsınız.',
+            code: 'forbidden',
+          );
+        }
+        _resolveReports(listingId, until: until);
+      });
+
+  @override
+  Future<List<User>> blockedAccounts() => db.run(() {
+    _admin();
+    return [
+      for (final id in db.blockedAccounts)
+        if (db.accounts[id] case final account?) account.user,
+    ]..sort((a, b) => compareTurkish(a.fullName, b.fullName));
+  });
+
+  @override
+  Future<User> setBlocked(String userId, bool blocked) => db.write(() {
+    _admin();
+    final target = db.accounts[userId];
+    if (target == null) {
+      throw const AppException('Kullanıcı bulunamadı.', code: 'not_found');
+    }
+    if (target.isAdmin) {
+      throw const AppException(
+        'Yönetici hesabı engellenemez.',
+        code: 'forbidden',
+      );
+    }
+    if (!blocked) {
+      db.blockedAccounts.remove(userId);
+      return target.user;
+    }
+    if (!db.blockedAccounts.add(userId)) return target.user;
+    // Engel kalkınca sessizce yetkili olmasın.
+    final updated = db.accounts[userId] = target.withStaffRole(StaffRole.none);
+    return updated.user;
   });
 
   @override
@@ -190,7 +346,9 @@ class MockModerationRepository implements ModerationRepository {
       if (digits.isEmpty) return const <Account>[];
       matches = (a) => a.user.phone.contains(digits);
     }
-    return (db.accounts.values.where(matches).toList()
+    return (db.accounts.values
+            .where((a) => !db.blockedAccounts.contains(a.user.id) && matches(a))
+            .toList()
           ..sort((a, b) => compareTurkish(a.user.fullName, b.user.fullName)))
         .take(_searchLimit)
         .toList();
@@ -211,6 +369,12 @@ class MockModerationRepository implements ModerationRepository {
     }
     final role = enabled ? StaffRole.moderator : StaffRole.none;
     if (target.staffRole == role) return target.user;
+    if (enabled && db.blockedAccounts.contains(userId)) {
+      throw const AppException(
+        'Engellenmiş bir hesaba yetki verilemez.',
+        code: 'invalid_state',
+      );
+    }
 
     final updated = db.accounts[userId] = target.withStaffRole(role);
     db.notify(

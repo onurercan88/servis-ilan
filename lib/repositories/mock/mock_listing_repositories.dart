@@ -12,7 +12,7 @@ import 'mock_database.dart';
 List<Listing> _activeNewestFirst(MockDatabase db) {
   final now = db.clock();
   return db.listings.values
-      .where((l) => l.stateAt(now) == ListingState.active)
+      .where((l) => l.stateAt(now) == ListingState.active && db.listedFor(l))
       .toList()
     ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
 }
@@ -43,10 +43,13 @@ class MockListingRepository implements ListingRepository {
   @override
   Future<Listing?> getById(String id) => db.run(() {
     final listing = db.listings[id];
-    if (listing == null || listing.moderation == ModerationStatus.approved) {
+    if (listing == null ||
+        (listing.moderation == ModerationStatus.approved &&
+            !db.blockedAccounts.contains(listing.ownerId))) {
       return listing;
     }
-    // Onaylanmamış ilanı yalnızca sahibi ve yetkililer görür.
+    // Onaylanmamış ilanı ve engellenen hesabın ilanını yalnızca sahibi ve
+    // yetkililer görür.
     final viewer = db.viewer;
     final allowed =
         viewer != null &&
@@ -214,7 +217,9 @@ class MockListingRepository implements ListingRepository {
   Future<ContactInfo> revealContact(String id) => db.write(() {
     final viewer = db.currentAccount;
     final listing = db.listings[id];
-    if (listing == null || listing.stateAt(db.clock()) != ListingState.active) {
+    if (listing == null ||
+        listing.stateAt(db.clock()) != ListingState.active ||
+        db.blockedAccounts.contains(listing.ownerId)) {
       throw const AppException('İlan yayında değil.', code: 'not_found');
     }
     final preference = listing.content.contact;
@@ -252,11 +257,30 @@ class MockListingRepository implements ListingRepository {
   @override
   Future<void> report(String id, ReportReason reason, String note) =>
       db.write(() {
+        final userId = db.currentAccount.user.id;
+        final listing = db.listings[id];
+        if (listing == null ||
+            listing.moderation != ModerationStatus.approved ||
+            db.blockedAccounts.contains(listing.ownerId)) {
+          throw const AppException('İlan bulunamadı.', code: 'not_found');
+        }
+        if (listing.ownerId == userId) {
+          throw const AppException(
+            'Kendi ilanınızı şikâyet edemezsiniz.',
+            code: 'forbidden',
+          );
+        }
+        // Bir kullanıcı bir ilanı bir kez şikâyet eder; tekrarı sessizce geçer.
+        if (db.reports.any(
+          (r) => r['listingId'] == id && r['userId'] == userId,
+        )) {
+          return;
+        }
         db.reports.add({
           'listingId': id,
-          'userId': db.currentAccount.user.id,
+          'userId': userId,
           'reason': reason.name,
-          'note': note,
+          'note': note.trim(),
           'createdAt': db.clock().toIso8601String(),
         });
       });
@@ -282,7 +306,12 @@ class MockFavoritesRepository implements FavoritesRepository {
   Set<String> get _ids => db.favorites[db.currentAccount.user.id] ??= {};
 
   @override
-  Future<Set<String>> favoriteIds() => db.run(() => {..._ids});
+  Future<Set<String>> favoriteIds() => db.run(
+    () => {
+      for (final id in _ids)
+        if (db.listings[id] case final listing? when db.listedFor(listing)) id,
+    },
+  );
 
   /// Süresi dolan ve yayından kaldırılan ilanlar durum etiketiyle gelir;
   /// onaylanmamış ilan hiç gelmez.
@@ -291,7 +320,9 @@ class MockFavoritesRepository implements FavoritesRepository {
     () => [
       for (final id in _ids)
         ?switch (db.listings[id]) {
-          final listing? when listing.moderation == ModerationStatus.approved =>
+          final listing?
+              when listing.moderation == ModerationStatus.approved &&
+                  db.listedFor(listing) =>
             listing,
           _ => null,
         },

@@ -251,4 +251,87 @@ void main() {
       );
     });
   });
+
+  test('yayından kaldırma, şikâyetler ve hesap engeli uçları', () async {
+    final database = await openDatabase();
+    final repository = ApiModerationRepository(api);
+    RequestOptions request() => server.requests.last;
+
+    server.body = database.listings['l-20']!.toJson();
+    await repository.remove(
+      'l-1',
+      '  Yanıltıcı ilan ',
+      submittedAt: DateTime.utc(2026, 12, 11, 9),
+    );
+    expect(request().method, 'POST');
+    expect(request().uri.path, '/api/moderation/listings/l-1/remove');
+    expect(request().data, {
+      'reason': 'Yanıltıcı ilan',
+      'submittedAt': '2026-12-11T09:00:00.000Z',
+    });
+
+    server.body = [
+      {
+        'listing': database.listings['l-1']!.toJson(),
+        'reportCount': 3,
+        'reports': [
+          {
+            'reason': 'fraud',
+            'note': 'Numara yanlış',
+            'createdAt': '2026-12-11T09:00:00Z',
+          },
+        ],
+      },
+    ];
+    final row = (await repository.reports()).single;
+    expect(row.listing.id, 'l-1');
+    expect(row.reportCount, 3);
+    expect(row.reports.single.reason, ReportReason.fraud);
+    expect(request().uri.path, '/api/moderation/reports');
+
+    server.body = {'count': 4};
+    expect(await repository.reportedCount(), 4);
+    expect(request().uri.path, '/api/moderation/reports/count');
+
+    server.body = null;
+    await repository.dismissReports('l-1', until: row.reports.first.createdAt);
+    expect(request().method, 'POST');
+    expect(request().uri.path, '/api/moderation/listings/l-1/reports/dismiss');
+    expect(request().data, {'until': '2026-12-11T09:00:00.000Z'});
+
+    server.body = [database.accounts['u-driver']!.user.toJson()];
+    expect((await repository.blockedAccounts()).single.id, 'u-driver');
+    expect(request().uri.path, '/api/admin/users/blocked');
+
+    server.body = database.accounts['u-driver']!.user.toJson();
+    await repository.setBlocked('u-driver', true);
+    expect(request().method, 'PUT');
+    expect(request().uri.path, '/api/admin/users/u-driver/blocked');
+    expect(request().data, {'enabled': true});
+  });
+
+  test('kullanıcı engeli uçları', () async {
+    final repository = ApiBlockRepository(api);
+
+    server.body = [
+      {
+        'userId': 'u-company',
+        'name': 'Yıldız Turizm',
+        'blockedAt': '2026-12-11T09:00:00Z',
+      },
+    ];
+    final blocked = (await repository.blocked()).single;
+    expect(blocked.userId, 'u-company');
+    expect(blocked.name, 'Yıldız Turizm');
+    expect(server.requests.last.uri.path, '/api/blocks');
+
+    server.body = null;
+    await repository.block('u-company');
+    expect(server.requests.last.method, 'PUT');
+    expect(server.requests.last.uri.path, '/api/blocks/u-company');
+
+    await repository.unblock('u-company');
+    expect(server.requests.last.method, 'DELETE');
+    expect(server.requests.last.uri.path, '/api/blocks/u-company');
+  });
 }

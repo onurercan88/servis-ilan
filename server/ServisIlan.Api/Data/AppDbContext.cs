@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ListingReport> ListingReports => Set<ListingReport>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<ReviewSighting> ReviewSightings => Set<ReviewSighting>();
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
     public DbSet<AuthToken> AuthTokens => Set<AuthToken>();

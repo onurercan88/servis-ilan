@@ -1,6 +1,7 @@
 import '../models/models.dart';
 
-/// Moderation servisi (ilan onayı) ve yönetici işlemleri. Yetki kontrolü
+/// Moderation servisi (ilan onayı, şikâyetler, yayından kaldırma) ve yönetici
+/// işlemleri. Yetki kontrolü
 /// sunucudadır; yetkisiz istek `forbidden` hatası verir.
 abstract class ModerationRepository {
   /// Onay bekleyen ilanlar, en eskiden yeniye ([Listing.submittedAt]).
@@ -25,6 +26,36 @@ abstract class ModerationRepository {
     String reason, {
     DateTime? submittedAt,
   });
+
+  /// Yayındaki (onaylı) ilanı yayından kaldırır: ilan onaylanmamış olur,
+  /// [reason] (ret sebebiyle aynı kurallar) sahibine bildirilir ve açık
+  /// şikâyetleri kapanır. Sahibi düzeltip yeniden gönderebilir. Kendi ilanını
+  /// kaldıramaz; onaylı olmayan ilanda `invalid_state`. [submittedAt] onaydaki
+  /// gibidir: ilan bu arada yeniden gönderilmişse `conflict`.
+  Future<Listing> remove(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  });
+
+  /// Açık şikâyeti olan onaylı ilanlar, en uzun süredir bekleyen önce.
+  /// Yetkilinin kendi ilanları dahil değildir.
+  Future<List<ReportedListing>> reports();
+
+  /// [reports] ile aynı kapsamdaki ilan sayısı (rozet için).
+  Future<int> reportedCount();
+
+  /// İlanın açık şikâyetlerini kapatır. [until] yetkilinin gördüğü en yeni
+  /// şikâyetin zamanıdır: sonradan gelenler açık kalır.
+  Future<void> dismissReports(String listingId, {DateTime? until});
+
+  /// Engellenen hesaplar (ada göre). Yalnızca yönetici.
+  Future<List<User>> blockedAccounts();
+
+  /// Hesabı engeller ya da engeli kaldırır. Engellenen hesabın oturumu kapanır,
+  /// ilanları görünmez olur ve moderatör yetkisi alınır. Yönetici hesabı
+  /// engellenemez. Yalnızca yönetici.
+  Future<User> setBlocked(String userId, bool blocked);
 
   /// Yetkili hesaplar: yönetici(ler) önce, sonra moderatörler (ada göre).
   /// Yalnızca yönetici.

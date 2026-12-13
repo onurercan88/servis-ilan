@@ -45,6 +45,9 @@ public sealed record ListingDetailsInput(
 
 public sealed record ReportRequest(ReportReason? Reason, string? Note);
 
+/// <summary>Engellenen kullanıcı. <paramref name="Name"/> ilanlarda görünen addır (firma adı ya da "Ad S."); telefon yoktur.</summary>
+public sealed record BlockedUserResponse(Guid UserId, string Name, DateTimeOffset BlockedAt);
+
 // Çıkış (yanıt) nesneleri: lib/models/listing.dart Listing.fromJson ile birebir (README "Örnek ilan yanıtı").
 // Telefon numarası HİÇBİR ilan yanıtında yoktur; yalnızca ContactInfoResponse'ta (GET .../contact) döner.
 

@@ -18,7 +18,15 @@ final dataRevisionProvider = NotifierProvider<DataRevision, int>(
   DataRevision.new,
 );
 
-String? _watchUserId(Ref ref) =>
+/// Şikâyet gönderilince artırılır: yalnızca yetkilinin şikâyet rozeti ve
+/// listesi yenilenir, açık ilan ekranı yeniden yüklenmez.
+final reportRevisionProvider = NotifierProvider<DataRevision, int>(
+  DataRevision.new,
+);
+
+/// İlan listeleri bakana göre değişir (engellediği kişiler süzülür): giriş ve
+/// çıkışta yeniden istenmeleri için listeler de bunu izler.
+String? watchUserId(Ref ref) =>
     ref.watch(sessionProvider.select((s) => s.account?.user.id));
 
 /// `autoDispose` sağlayıcılar için. API modunda veriler başka cihazlardan da
@@ -32,11 +40,13 @@ const homeSectionLimit = 3;
 
 final latestListingsProvider = FutureProvider<List<Listing>>((ref) {
   ref.watch(dataRevisionProvider);
+  watchUserId(ref);
   return ref.watch(listingRepositoryProvider).latest(limit: homeSectionLimit);
 });
 
 final cityListingsProvider = FutureProvider<List<Listing>>((ref) {
   ref.watch(dataRevisionProvider);
+  watchUserId(ref);
   return ref
       .watch(listingRepositoryProvider)
       .byProvince(ref.watch(selectedCityProvider), limit: homeSectionLimit);
@@ -44,6 +54,7 @@ final cityListingsProvider = FutureProvider<List<Listing>>((ref) {
 
 final featuredListingsProvider = FutureProvider<List<Listing>>((ref) {
   ref.watch(dataRevisionProvider);
+  watchUserId(ref);
   return ref.watch(listingRepositoryProvider).featured(limit: homeSectionLimit);
 });
 
@@ -58,7 +69,7 @@ final listingProvider = FutureProvider.autoDispose.family<Listing?, String>((
 
 final myListingsProvider = FutureProvider<List<Listing>>((ref) async {
   ref.watch(dataRevisionProvider);
-  if (_watchUserId(ref) == null) return const [];
+  if (watchUserId(ref) == null) return const [];
   return ref.watch(listingRepositoryProvider).mine();
 });
 
@@ -75,6 +86,7 @@ final companyListingsProvider = FutureProvider.autoDispose
     .family<List<Listing>, String>((ref, companyId) {
       keepInMock(ref);
       ref.watch(dataRevisionProvider);
+      watchUserId(ref);
       return ref.watch(listingRepositoryProvider).byCompany(companyId);
     });
 
@@ -107,8 +119,10 @@ class ListingActions {
   Future<ContactInfo> revealContact(String id) =>
       _ref.read(listingRepositoryProvider).revealContact(id);
 
-  Future<void> report(String id, ReportReason reason, String note) =>
-      _ref.read(listingRepositoryProvider).report(id, reason, note);
+  Future<void> report(String id, ReportReason reason, String note) async {
+    await _ref.read(listingRepositoryProvider).report(id, reason, note);
+    _ref.read(reportRevisionProvider.notifier).bump();
+  }
 }
 
 final listingActionsProvider = Provider<ListingActions>(ListingActions.new);

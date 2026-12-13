@@ -8,8 +8,8 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 
 | Konu | Durum |
 | --- | --- |
-| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1086 test, hepsi geçti (yerel makine, Windows). CI'da (Linux) henüz koşulmadı |
-| Dart sözleşme testi (`test/contract`, 49 test) | Denendi: yerel sunucuya karşı 49/49 geçti. CI işi (`.github/workflows/server.yml`) henüz GitHub'da koşulmadı |
+| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1127 test, hepsi geçti (yerel makine, Windows). CI'da (Linux) henüz koşulmadı |
+| Dart sözleşme testi (`test/contract`, 53 test) | Denendi: yerel sunucuya karşı 53/53 geçti. CI işi (`.github/workflows/server.yml`) henüz GitHub'da koşulmadı |
 | OTP kötüye kullanım korumaları (gerçek eşiklerle, canlı sunucu) | Denendi: 21 kontrolün 21'i geçti (aşağıda "Canlı deneme") |
 | `docker compose config` (sözdizimi, zorunlu değişkenler) | Denendi |
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
@@ -86,7 +86,7 @@ Abuse__Listings__ContactPerNetworkPerHour=100000
 Sonra (kök klasörde): `flutter test test/contract --dart-define=SERVER_URL=http://localhost:5290`.
 Aynı ortam CI'da kullanılır (`.github/workflows/server.yml`, `contract` işi). Bu bir geliştirme kolaylığıdır; ortam üretimde bu ayarlarla açılmaz.
 
-Son yerel koşu: 49/49 geçti (Development, `Seed:Demo=true`, yukarıdaki gevşetmeler, sunucunun son derlemesi).
+Son yerel koşu: 53/53 geçti (Development, `Seed:Demo=true`, yukarıdaki gevşetmeler, sunucunun son derlemesi).
 
 ## Kötüye kullanım ve maliyet koruması
 
@@ -239,8 +239,11 @@ Hata gövdesi `{ "code": "...", "message": "Türkçe mesaj" }` biçimindedir (do
 | `GET /api/listings/{id}/contact` | oturum | kullanıcı 10/dk 60/saat 200/gün, ağ 20/dk 120/saat | 200, 401, 404, 429 |
 | `GET/PUT/DELETE /api/favorites...` | oturum | yazma, en çok 500 | 200/204, 401, 404, 409 `limit_reached` |
 | `GET /api/notifications`, `POST /{id}/read`, `/read-all` | oturum | yazma (POST) | 200/204, 401, 404 |
-| `GET /api/moderation/listings`, `/count`, `POST /listings/{id}/approve`, `/reject` | moderatör ya da yönetici | yazma | 200, 400 `invalid_reason`, 401, 403, 404, 409 `invalid_state` |
+| `GET /api/moderation/listings`, `/count`, `POST /listings/{id}/approve`, `/reject`, `/remove` | moderatör ya da yönetici | yazma | 200, 400 `invalid_reason`, 401, 403, 404, 409 `invalid_state` |
+| `GET /api/moderation/reports`, `/reports/count`, `POST /listings/{id}/reports/dismiss` | moderatör ya da yönetici | yazma (POST) | 200/204, 401, 403, 404 |
 | `GET /api/admin/moderators`, `/users`, `PUT /users/{id}/moderator` | yönetici | yazma, arama saatte 300 | 200, 400, 401, 403, 404, 429 |
+| `GET /api/admin/users/blocked`, `PUT /users/{id}/blocked` | yönetici | yazma (PUT) | 200, 400, 401, 403, 404 |
+| `GET /api/blocks`, `PUT/DELETE /api/blocks/{userId}` | oturum | yazma, en çok 500 | 200/204, 400, 401, 404, 409 `limit_reached` |
 | `GET /api/admin/sms-usage` | yönetici | genel | 200, 401, 403 |
 
 ## Güvenlik kararları

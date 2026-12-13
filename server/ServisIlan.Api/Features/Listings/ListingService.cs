@@ -68,7 +68,7 @@ public sealed class ListingService(
     public async Task<List<ListingResponse>> ListAsync(string? province, bool? featured, int? limit, CancellationToken cancellationToken)
     {
         var take = Math.Min(paging.Clamp(limit), limits.Value.ListLimitMax);
-        var query = db.Listings.AsNoTracking().Public(clock.GetUtcNow());
+        var query = db.Listings.AsNoTracking().Public(clock.GetUtcNow()).VisibleTo(db, current.UserId);
         if (!string.IsNullOrWhiteSpace(province))
         {
             var name = province.Trim();

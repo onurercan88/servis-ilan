@@ -7,13 +7,13 @@ using ServisIlan.Api.Infrastructure.Auth;
 namespace ServisIlan.Api.Features.Moderation;
 
 /// <summary>
-/// Onay kuyruğu (moderatör ve yönetici). Yetki politikası yanında servis de yetkiyi denetler; rol her istekte veritabanından okunur.
+/// Onay kuyruğu, şikâyetler ve yayından kaldırma (moderatör ve yönetici). Yetki politikası yanında servis de yetkiyi denetler; rol her istekte veritabanından okunur.
 /// POST uçlarına "writes" hız sınırı otomatik uygulanır.
 /// </summary>
 [ApiController]
 [Route("api/moderation")]
 [Authorize(Policy = AuthPolicies.Staff)]
-public sealed class ModerationController(ModerationService moderation) : ControllerBase
+public sealed class ModerationController(ModerationService moderation, ReportReviewService reports) : ControllerBase
 {
     /// <summary>Onay bekleyen ilanlar, en eskiden yeniye. <c>status</c> yoksa ya da <c>pending</c> ise; başka değer 400.</summary>
     [HttpGet("listings")]
@@ -38,4 +38,32 @@ public sealed class ModerationController(ModerationService moderation) : Control
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RejectRequest? request,
         CancellationToken cancellationToken) =>
         await moderation.RejectAsync(id, request, cancellationToken);
+
+    /// <summary>Onaylı ilanı yayından kaldırır: ilan "rejected" olur, sebep sahibine bildirilir, açık şikâyetleri kapanır.</summary>
+    [HttpPost("listings/{id:guid}/remove")]
+    public async Task<ActionResult<ListingResponse>> Remove(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RemoveRequest? request,
+        CancellationToken cancellationToken) =>
+        await moderation.RemoveAsync(id, request, cancellationToken);
+
+    /// <summary>Açık şikâyeti olan yayınlanmış ilanlar; en uzun süredir bekleyen önce.</summary>
+    [HttpGet("reports")]
+    public async Task<ActionResult<List<ReportedListingResponse>>> Reports(CancellationToken cancellationToken) =>
+        await reports.OpenAsync(cancellationToken);
+
+    /// <summary>Açık şikâyeti olan ilan sayısı: { "count": 2 }.</summary>
+    [HttpGet("reports/count")]
+    public async Task<ActionResult<PendingCountResponse>> ReportCount(CancellationToken cancellationToken) =>
+        await reports.CountAsync(cancellationToken);
+
+    [HttpPost("listings/{id:guid}/reports/dismiss")]
+    public async Task<IActionResult> DismissReports(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DismissReportsRequest? request,
+        CancellationToken cancellationToken)
+    {
+        await reports.DismissAsync(id, request, cancellationToken);
+        return NoContent();
+    }
 }

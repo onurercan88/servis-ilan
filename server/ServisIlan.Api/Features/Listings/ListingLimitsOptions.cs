@@ -28,6 +28,9 @@ public sealed class ListingLimitsOptions
     /// <summary>Kullanıcı başına en çok favori ilan. Dolunca 409 limit_reached.</summary>
     public int MaxFavorites { get; set; } = 500;
 
+    /// <summary>Kullanıcı başına en çok engellenen kullanıcı. Dolunca 409 limit_reached.</summary>
+    public int MaxBlockedUsers { get; set; } = 500;
+
     /// <summary>Telefon açma: kullanıcı başına dakikada en çok FARKLI ilan (aynı ilan tekrar sayılmaz).</summary>
     public int ContactPerUserPerMinute { get; set; } = 10;
 
@@ -67,6 +70,7 @@ internal sealed class ListingLimitsOptionsValidator : IValidateOptions<ListingLi
             ("Abuse:Listings:DuplicateWindowHours", o.DuplicateWindowHours),
             ("Abuse:Listings:BumpsPerListingPerDay", o.BumpsPerListingPerDay),
             ("Abuse:Listings:MaxFavorites", o.MaxFavorites),
+            ("Abuse:Listings:MaxBlockedUsers", o.MaxBlockedUsers),
             ("Abuse:Listings:ContactPerUserPerMinute", o.ContactPerUserPerMinute),
             ("Abuse:Listings:ContactPerUserPerHour", o.ContactPerUserPerHour),
             ("Abuse:Listings:ContactPerNetworkPerMinute", o.ContactPerNetworkPerMinute),

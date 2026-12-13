@@ -218,8 +218,8 @@ class _ModeratorsScreenState extends ConsumerState<ModeratorsScreen> {
           children: [
             const InfoBanner(
               text:
-                  'Moderatörler bekleyen ilanları onaylayıp reddedebilir. '
-                  'Yönetici yetkisi uygulamadan verilmez.',
+                  'Moderatörler ilanları ve şikâyetleri inceler. Yönetici '
+                  'yetkisi uygulamadan verilmez.',
             ),
             const SectionHeader('Moderatör ekle'),
             TextField(

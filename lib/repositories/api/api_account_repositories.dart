@@ -6,6 +6,7 @@ import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
 import '../../services/api_client.dart';
 import '../auth_repository.dart';
+import '../block_repository.dart';
 import '../company_repository.dart';
 import '../file_upload_repository.dart';
 import '../user_repository.dart';
@@ -118,6 +119,24 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   static const _logoutWait = Duration(seconds: 3);
+}
+
+class ApiBlockRepository implements BlockRepository {
+  ApiBlockRepository(this.api);
+
+  final ApiClient api;
+
+  @override
+  Future<List<BlockedUser>> blocked() async => [
+    for (final item in await api.get('/api/blocks') as List)
+      BlockedUser.fromJson(item as _Json),
+  ];
+
+  @override
+  Future<void> block(String userId) => api.put('/api/blocks/$userId');
+
+  @override
+  Future<void> unblock(String userId) => api.delete('/api/blocks/$userId');
 }
 
 class ApiUserRepository implements UserRepository {

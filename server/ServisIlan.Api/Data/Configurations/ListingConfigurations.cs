@@ -124,5 +124,19 @@ internal sealed class ListingReportConfiguration : IEntityTypeConfiguration<List
         b.HasIndex(x => new { x.ListingId, x.ReporterId }).IsUnique()
             .HasFilter("reporter_id IS NOT NULL")
             .HasDatabaseName("ux_listing_reports_listing_reporter");
+        // Yetkilinin açık şikâyet listesi ve sayacı.
+        b.HasIndex(x => x.CreatedAt).HasFilter("resolved_at IS NULL").HasDatabaseName("ix_listing_reports_open");
+    }
+}
+
+internal sealed class UserBlockConfiguration : IEntityTypeConfiguration<UserBlock>
+{
+    public void Configure(EntityTypeBuilder<UserBlock> b)
+    {
+        // Anahtar aynı zamanda "bu kullanıcı bunu engelledi mi?" süzgecinin indeksidir.
+        b.HasKey(x => new { x.BlockerId, x.BlockedId });
+        b.HasOne(x => x.Blocker).WithMany().HasForeignKey(x => x.BlockerId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Blocked).WithMany().HasForeignKey(x => x.BlockedId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.BlockedId).HasDatabaseName("ix_user_blocks_blocked_id");
     }
 }

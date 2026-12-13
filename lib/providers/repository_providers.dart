@@ -4,6 +4,7 @@ import '../repositories/api/api_account_repositories.dart';
 import '../repositories/api/api_listing_repositories.dart';
 import '../repositories/api/api_moderation_repository.dart';
 import '../repositories/auth_repository.dart';
+import '../repositories/block_repository.dart';
 import '../repositories/company_repository.dart';
 import '../repositories/favorites_repository.dart';
 import '../repositories/file_upload_repository.dart';
@@ -30,6 +31,12 @@ final userRepositoryProvider = Provider<UserRepository>(
   (ref) => _useApi(ref)
       ? ApiUserRepository(ref.watch(apiClientProvider))
       : MockUserRepository(ref.watch(mockDatabaseProvider)),
+);
+
+final blockRepositoryProvider = Provider<BlockRepository>(
+  (ref) => _useApi(ref)
+      ? ApiBlockRepository(ref.watch(apiClientProvider))
+      : MockBlockRepository(ref.watch(mockDatabaseProvider)),
 );
 
 final companyRepositoryProvider = Provider<CompanyRepository>(

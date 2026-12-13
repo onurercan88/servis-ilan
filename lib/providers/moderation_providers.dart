@@ -47,6 +47,42 @@ final pendingListingsProvider = FutureProvider.autoDispose<List<Listing>>((
   return _checked(ref, repository.pending);
 });
 
+/// Açık şikâyeti olan ilan sayısı (rozet). Yetkisiz hesapta sunucuya
+/// sorulmaz: 0.
+final reportedCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  keepInMock(ref);
+  ref.watch(dataRevisionProvider);
+  ref.watch(reportRevisionProvider);
+  _userId(ref);
+  if (!ref.watch(canModerateProvider)) return 0;
+  final repository = ref.watch(moderationRepositoryProvider);
+  return _checked(ref, repository.reportedCount);
+});
+
+/// Açık şikâyeti olan ilanlar, en uzun süredir bekleyen önce.
+final reportedListingsProvider =
+    FutureProvider.autoDispose<List<ReportedListing>>((ref) async {
+      keepInMock(ref);
+      ref.watch(dataRevisionProvider);
+      ref.watch(reportRevisionProvider);
+      _userId(ref);
+      if (!ref.watch(canModerateProvider)) return const [];
+      final repository = ref.watch(moderationRepositoryProvider);
+      return _checked(ref, repository.reports);
+    });
+
+/// Engellenen hesaplar; yalnızca yönetici için.
+final blockedAccountsProvider = FutureProvider.autoDispose<List<User>>((
+  ref,
+) async {
+  keepInMock(ref);
+  ref.watch(dataRevisionProvider);
+  _userId(ref);
+  if (!ref.watch(isAdminProvider)) return const [];
+  final repository = ref.watch(moderationRepositoryProvider);
+  return _checked(ref, repository.blockedAccounts);
+});
+
 /// Yetkili hesaplar (yönetici + moderatörler); yalnızca yönetici için.
 final moderatorsProvider = FutureProvider.autoDispose<List<User>>((ref) async {
   keepInMock(ref);
@@ -70,8 +106,8 @@ final userSearchProvider = FutureProvider.autoDispose
       return _checked(ref, () => repository.searchUsers(query));
     });
 
-/// Onay ve yönetici işlemleri. Başarılı işlemden sonra ilan listeleri, rozet,
-/// moderatör listesi ve bildirimler yenilenir.
+/// Onay, şikâyet ve yönetici işlemleri. Başarılı işlemden sonra ilan listeleri,
+/// rozetler, yönetim listeleri ve bildirimler yenilenir.
 class ModerationActions {
   ModerationActions(this._ref);
 
@@ -97,6 +133,26 @@ class ModerationActions {
     () => _ref
         .read(moderationRepositoryProvider)
         .reject(listingId, reason, submittedAt: submittedAt),
+  );
+
+  Future<Listing> remove(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  }) => _change(
+    () => _ref
+        .read(moderationRepositoryProvider)
+        .remove(listingId, reason, submittedAt: submittedAt),
+  );
+
+  Future<void> dismissReports(String listingId, {DateTime? until}) => _change(
+    () => _ref
+        .read(moderationRepositoryProvider)
+        .dismissReports(listingId, until: until),
+  );
+
+  Future<User> setBlocked(String userId, {required bool blocked}) => _change(
+    () => _ref.read(moderationRepositoryProvider).setBlocked(userId, blocked),
   );
 
   Future<User> setModerator(String userId, {required bool enabled}) => _change(

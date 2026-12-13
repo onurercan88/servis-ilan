@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/admin/blocked_accounts_screen.dart';
 import '../../features/admin/listing_review_screen.dart';
 import '../../features/admin/moderators_screen.dart';
 import '../../features/admin/pending_listings_screen.dart';
+import '../../features/admin/reports_screen.dart';
 import '../../features/auth/legal_screen.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/auth/phone_login_screen.dart';
@@ -18,6 +20,7 @@ import '../../features/listings/detail/company_profile_screen.dart';
 import '../../features/listings/detail/listing_detail_screen.dart';
 import '../../features/listings/my_listings_screen.dart';
 import '../../features/notifications/notifications_screen.dart';
+import '../../features/profile/blocked_users_screen.dart';
 import '../../features/profile/help_screen.dart';
 import '../../features/profile/profile_edit_screen.dart';
 import '../../features/profile/profile_screen.dart';
@@ -33,11 +36,12 @@ const _memberOnly = [
   '/notifications',
   '/my-listings',
   '/account/profile',
+  '/account/blocked',
   '/yonetim',
 ];
 
 /// Yalnızca yöneticinin açabildiği yönetim yolları.
-const _adminOnly = ['/yonetim/moderatorler'];
+const _adminOnly = ['/yonetim/moderatorler', '/yonetim/engellenenler'];
 
 const _authPaths = ['/welcome', '/login', '/register', '/otp'];
 
@@ -157,7 +161,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         '/yonetim/onaylar/:id',
         (state) => ListingReviewScreen(listingId: state.pathParameters['id']!),
       ),
+      page('/yonetim/sikayetler', (_) => const ReportsScreen()),
       page('/yonetim/moderatorler', (_) => const ModeratorsScreen()),
+      page('/yonetim/engellenenler', (_) => const BlockedAccountsScreen()),
+      page('/account/blocked', (_) => const BlockedUsersScreen()),
     ],
   );
 

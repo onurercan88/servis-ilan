@@ -19,6 +19,7 @@ public static class ModerationModule
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<NotificationFeedService>();
         services.AddScoped<ModerationService>();
+        services.AddScoped<ReportReviewService>();
         services.AddScoped<ReviewSightings>();
         services.AddScoped<StaffAdminService>();
 
