@@ -8,12 +8,13 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 
 | Konu | Durum |
 | --- | --- |
-| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1127 test, hepsi geçti (yerel makine, Windows). CI'da (Linux) henüz koşulmadı |
-| Dart sözleşme testi (`test/contract`, 53 test) | Denendi: yerel sunucuya karşı 53/53 geçti. CI işi (`.github/workflows/server.yml`) henüz GitHub'da koşulmadı |
+| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1127 test, hepsi geçti (yerel makine, Windows; GitHub CI, Linux; 13 Aralık 2026) |
+| Dart sözleşme testi (`test/contract`, 53 test) | Denendi: yerel sunucuya karşı ve CI'da (`.github/workflows/server.yml`) 53/53 geçti |
 | OTP kötüye kullanım korumaları (gerçek eşiklerle, canlı sunucu) | Denendi: 21 kontrolün 21'i geçti (aşağıda "Canlı deneme") |
 | `docker compose config` (sözdizimi, zorunlu değişkenler) | Denendi |
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
-| Docker imajı derlemesi, `docker compose up`, Caddy ile TLS | **Denenmedi** (imaj indirilmedi; derleme CI'ın `docker` işine ve VPS'e bırakıldı) |
+| Docker imajı derlemesi ve Production ayarlarıyla açılış | Denendi: CI'ın `docker` işinde imaj derlendi, kapsayıcı root olmayan kullanıcıyla açıldı ve sağlık denetiminden geçti |
+| `docker compose up`, Caddy ile TLS | **Denenmedi** |
 | Gerçek Verimor SMS gönderimi | **Denenmedi** (hesap yok; gönderici sahte HTTP yanıtlarıyla test edildi) |
 | Gerçek cihaz (iOS/Android) ile sunucu | **Denenmedi** |
 | OVH VPS kurulumu, `pg_dump`/geri yükleme komutları | **Denenmedi**, belgelenmiştir; ilk kurulumda adım adım doğrulayın |
@@ -384,7 +385,7 @@ Dürüst liste: bunlar çalışmıyor ya da denenmedi, ya da kısmen koruyor.
 2. **Çok IP'li saldırgan.** IP/ağ sınırları botnet'e karşı yeterli değildir; telefon, günlük ve genel tavanlar maliyeti sınırlar (en kötü durumda günde 2000 SMS) ama hizmeti de durdurabilir.
 3. **Gerçek Verimor gönderimi denenmedi**; yalnızca sahte HTTP yanıtlarıyla testli. Başlık onayı, IP izni, `AutofillDomain` biçimi gerçek hesapla doğrulanmalı.
 4. **`Sms:AllowedPrefixes`** gerçek Türkiye GSM önekleriyle doldurulmadı (doğrulanmış liste yok); boş = tüm geçerli cep numaraları.
-5. **Docker imajı, compose, Caddy ve CI işleri GitHub/VPS'te henüz koşulmadı.** `docker compose config` ve Production seçenek doğrulaması yerelde geçti, imaj derlemesi geçmedi/denenmedi.
+5. **`docker compose up` ve Caddy ile TLS henüz denenmedi**, VPS kurulumu da yapılmadı. İmaj derlemesi ve Production ayarlarıyla açılış CI'da geçti.
 6. **Tek örnek.** Compose tek API örneği içindir; HTTP hız sınırları bellektedir (örnek başına). Birden çok örnek için `Database:MigrateOnStartup=false` yapıp migration'ı ayrı çalıştırın ve HTTP sınırlarını paylaşımlı bir depoya taşımayı düşünün.
 7. **Yedekleme ve izleme** otomatik kurulu gelmiyor; yukarıdaki komutlar elle/cron ile kurulmalı. Sunucu çökmesi ya da disk dolması için dış izleme (ör. UptimeRobot ile `/healthz`) önerilir.
 8. **Onayda sürüm denetimi istemciye bağlıdır.** Uygulama ekranda gösterdiği `submittedAt` değerini onay/red isteğinde gönderir ve 409 `conflict` alınca ilanı yeniler. `submittedAt` göndermeyen bir istemcide sunucu yetkilinin ilan detayını son istediği sürümü kullanır; detayı hiç istemeden karar verilirse denetim yapılamaz.
