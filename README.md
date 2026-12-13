@@ -477,7 +477,7 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [ ] Gerçek SMS: Verimor onayı, sunucuda kod üretme ve gönderme, App Store inceleme hesabı için sabit kod; sahte kod (123456) kaldırılmadan mağazaya çıkılmaz ([Sonraki işler](#sonraki-işler-plan), [SMS sağlayıcı seçimi](#sms-sağlayıcı-seçimi))
 - [ ] API adresi, push bildirim
 - [x] App Store kural 1.2 için moderasyon: yetkili yayındaki ilanı kaldırabiliyor ve şikâyetleri görüyor, yönetici hesap engelliyor, kullanıcı başka kullanıcıyı engelliyor ([Şikâyet, kaldırma ve engelleme](#şikâyet-kaldırma-ve-engelleme)). Kuralın beklediği yayımlanmış iletişim bilgisi için aşağıdaki destek e-postası maddesi hâlâ açık. Mağaza incelemesinden geçmiş değil
-- [ ] İl / ilçe listesini resmî kaynakla karşılaştırma (81 il, 973 ilçe)
+- [x] İl / ilçe listesi [Harita Genel Müdürlüğü'nün 2026 listesiyle](https://www.harita.gov.tr/il-ve-ilce-yuzolcumleri) karşılaştırıldı (13 Aralık 2026): 81 il ve 973 ilçe eşleşiyor. Adlarda güncel resmî kullanım esastır (19 Mayıs, Kahramankazan, Eyüpsultan)
 
 ## Kapsam dışı (ilk sürüm)
 
