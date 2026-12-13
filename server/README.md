@@ -8,8 +8,8 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 
 | Konu | Durum |
 | --- | --- |
-| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1151 test, hepsi geçti (yerel makine, Windows; 13 Aralık 2026). CI'da en son 1127 testlik önceki sürüm koşuldu |
-| Dart sözleşme testi (`test/contract`, 55 test) | Denendi: yerel sunucuya karşı 55/55 geçti. CI'da (`.github/workflows/server.yml`) en son 53 testlik önceki sürüm geçti |
+| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1151 test, hepsi geçti (yerel makine, Windows; GitHub CI, Linux; 13 Aralık 2026) |
+| Dart sözleşme testi (`test/contract`, 55 test) | Denendi: yerel sunucuya karşı ve CI'da (`.github/workflows/server.yml`) 55/55 geçti |
 | OTP kötüye kullanım korumaları (gerçek eşiklerle, canlı sunucu) | Denendi: 21 kontrolün 21'i geçti (aşağıda "Canlı deneme") |
 | `docker compose config` (sözdizimi, zorunlu değişkenler) | Denendi |
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
