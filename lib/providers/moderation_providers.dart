@@ -83,11 +83,20 @@ class ModerationActions {
     return result;
   }
 
-  Future<Listing> approve(String listingId) =>
-      _change(() => _ref.read(moderationRepositoryProvider).approve(listingId));
+  Future<Listing> approve(String listingId, {DateTime? submittedAt}) => _change(
+    () => _ref
+        .read(moderationRepositoryProvider)
+        .approve(listingId, submittedAt: submittedAt),
+  );
 
-  Future<Listing> reject(String listingId, String reason) => _change(
-    () => _ref.read(moderationRepositoryProvider).reject(listingId, reason),
+  Future<Listing> reject(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  }) => _change(
+    () => _ref
+        .read(moderationRepositoryProvider)
+        .reject(listingId, reason, submittedAt: submittedAt),
   );
 
   Future<User> setModerator(String userId, {required bool enabled}) => _change(

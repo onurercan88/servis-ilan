@@ -23,8 +23,9 @@ const _otherPreset = 'Diğer';
 
 /// Sebebi alır ve ilanı reddeder. Sonuç:
 /// - `true`: ilan reddedildi ve sahibine bildirildi,
-/// - [AppException]: ilan artık reddedilemez (başkası karar vermiş, silinmiş ya
-///   da yetki kalkmış); çağıran ekran listeye döner,
+/// - [AppException]: bu haliyle reddedilemez. Başkası karar vermiş, ilan
+///   silinmiş ya da yetki kalkmışsa çağıran ekran listeye döner; ilan bu arada
+///   değişmişse güncel halini getirir,
 /// - `null`: vazgeçildi.
 /// Ağ gibi geçici hatalar sheet içinde gösterilir; yazılan sebep kaybolmaz.
 Future<Object?> showRejectSheet(BuildContext context, Listing listing) =>
@@ -99,11 +100,15 @@ class _RejectSheetState extends ConsumerState<_RejectSheet> {
     try {
       await ref
           .read(moderationActionsProvider)
-          .reject(widget.listing.id, _reason.text.trim());
+          .reject(
+            widget.listing.id,
+            _reason.text.trim(),
+            submittedAt: widget.listing.submittedAt,
+          );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
-      if (isFinalReviewError(error)) {
+      if (isFinalReviewError(error) || isStaleReviewError(error)) {
         Navigator.pop(context, error);
         return;
       }

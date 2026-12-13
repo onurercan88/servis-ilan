@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/models.dart';
 import 'core_providers.dart';
+import 'otp_provider.dart';
 import 'repository_providers.dart';
 import 'settings_provider.dart';
 
@@ -37,7 +38,10 @@ class SessionController extends Notifier<SessionState> {
   /// Numara kayıtlı değilse null döner.
   Future<Account?> login(String phone, String code) async {
     final account = await ref.read(authRepositoryProvider).login(phone, code);
-    if (account != null) state = SessionState(account: account);
+    if (account != null) {
+      ref.read(otpRequestsProvider).consumed(phone);
+      state = SessionState(account: account);
+    }
     return account;
   }
 
@@ -45,6 +49,7 @@ class SessionController extends Notifier<SessionState> {
     final account = await ref
         .read(authRepositoryProvider)
         .register(request, code);
+    ref.read(otpRequestsProvider).consumed(request.phone);
     // Oturum atamasından önce: yönlendirme ile doğrulama ekranından ayrılma
     // arasında bekleme olmasın.
     await _forgetCity();

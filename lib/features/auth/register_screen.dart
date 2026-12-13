@@ -6,7 +6,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import '../../models/models.dart';
-import '../../providers/repository_providers.dart';
+import '../../providers/otp_provider.dart';
 import '../../shared/widgets/common.dart';
 import 'otp_screen.dart';
 import 'phone_field.dart';
@@ -66,13 +66,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
     setState(() => _busy = true);
     try {
-      await ref.read(authRepositoryProvider).requestOtp(phone);
-      if (mounted) {
-        context.push(
-          '/otp',
-          extra: OtpArgs(phone: phone, registration: request),
-        );
-      }
+      final ticket = await ref.read(otpRequestsProvider).ensureSent(phone);
+      if (!mounted) return;
+      if (!ticket.sent) showMessage(context, otpStillValidMessage);
+      context.push(
+        '/otp',
+        extra: OtpArgs(
+          phone: phone,
+          registration: request,
+          resendIn: ticket.resendIn,
+        ),
+      );
     } catch (error) {
       if (mounted) showMessage(context, errorMessage(error));
     } finally {

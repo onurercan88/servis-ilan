@@ -1,0 +1,255 @@
+# Sunucu (server/, .NET 10 + PostgreSQL) doğrulaması GitHub'ın Linux makinesinde yapılır; macOS işleri (ios.yml)
+# sunucu değişikliğiyle tetiklenmez (orada paths-ignore var).
+#
+#   test     : derleme + sunucu testleri (gerçek PostgreSQL 17 hizmetine karşı).
+#   contract : sunucu demo veriyle ayağa kalkar, Flutter istemcisinin gerçek API sınıfları test/contract ile ona karşı çalışır.
+#   docker   : üretim imajı derlenir ve bir PostgreSQL'e karşı Production yapılandırmasıyla açılıp sağlık denetiminden geçer.
+#
+# Gizli anahtar gerekmez: aşağıdaki parolalar yalnızca bu işin geçici kapsayıcıları içindir.
+name: Sunucu
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'test/contract/**'
+      # Sözleşme testi ve sunucu testleri bu Dart dosyalarını okur ya da çalıştırır: istemci tarafı değişince de denenmeli.
+      - 'lib/models/**'
+      - 'lib/repositories/**'
+      - 'lib/services/**'
+      - 'lib/core/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/server.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'test/contract/**'
+      - 'lib/models/**'
+      - 'lib/repositories/**'
+      - 'lib/services/**'
+      - 'lib/core/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # android.yml ve ios.yml ile AYNI Flutter sürümü.
+  FLUTTER_VERSION: '3.50.3'
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  test:
+    name: Derleme ve testler
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci_only_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Testler her sınıf için kendi test_<guid> veritabanını açıp siler; bağlantıdaki Database alanı yok sayılır.
+      TEST_DB_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=ci_only_pw
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Derle
+        working-directory: server
+        run: dotnet build ServisIlan.slnx --configuration Release
+
+      - name: Testler
+        working-directory: server
+        run: >-
+          dotnet test ServisIlan.slnx --configuration Release --no-build
+          --logger "trx;LogFileName=sonuc.trx" --results-directory ../test-results
+
+      - name: Test sonuçlarını sakla
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sunucu-test-sonuclari
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Sunucu gerçek PostgreSQL ile açılır (Development, Seed:Demo=true, sabit kod 123456), ardından Flutter'ın gerçek ApiClient
+  # ve Api*Repository sınıfları 49 sözleşme testini ona karşı koşar. Yerelde de aynı ortam (server/README.md).
+  contract:
+    name: Flutter sözleşme testi
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci_only_pw
+          POSTGRES_DB: servis_ilan
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d servis_ilan"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Sunucuyu derle
+        run: dotnet build server/ServisIlan.Api/ServisIlan.Api.csproj --configuration Release
+
+      # Çalışma klasörü server/ServisIlan.Api: appsettings dosyaları ve yükleme klasörü oradan okunur.
+      # Tek IP'den onlarca hesap açıldığı için sınırlar gevşetilir (server/README.md "Sözleşme testi").
+      - name: Sunucuyu başlat
+        working-directory: server/ServisIlan.Api
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ConnectionStrings__Default: Host=localhost;Port=5432;Username=postgres;Password=ci_only_pw;Database=servis_ilan
+          Seed__Demo: 'true'
+          Auth__FixedOtpCode: '123456'
+          Admin__Phones__0: '5000000000'
+          RateLimit__Enabled: 'false'
+          Abuse__Quotas__RegisterPerNetworkPerDay: '100000'
+          Abuse__Quotas__UploadPerNetworkPerDay: '100000'
+          Abuse__Quotas__UploadBytesPerNetworkPerDay: '2000000000'
+          Abuse__Quotas__UploadPerDay: '100000'
+          Abuse__Quotas__AnonymousUploadPerNetworkPerDay: '100000'
+          Abuse__Quotas__ListingCreatePerDay: '100000'
+          Abuse__Quotas__ReportPerDay: '100000'
+          Abuse__Quotas__ContactRevealPerDay: '100000'
+          Abuse__Listings__MaxOpenPerUser: '1000'
+          Abuse__Listings__UpdatePerDay: '100000'
+          Abuse__Listings__ContactPerUserPerMinute: '100000'
+          Abuse__Listings__ContactPerUserPerHour: '100000'
+          Abuse__Listings__ContactPerNetworkPerMinute: '100000'
+          Abuse__Listings__ContactPerNetworkPerHour: '100000'
+        run: |
+          nohup dotnet bin/Release/net10.0/ServisIlan.Api.dll --urls http://localhost:5290 > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/server.pid"
+
+      - name: Sağlık denetimi bekle
+        run: |
+          for i in $(seq 1 60); do
+            if curl --fail --silent --max-time 2 http://localhost:5290/healthz > /dev/null; then
+              echo "Sunucu hazır ($i. deneme)"
+              exit 0
+            fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/server.pid")" 2> /dev/null; then
+              echo "::error::Sunucu süreci kapandı"
+              tail -n 80 "$RUNNER_TEMP/server.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error::Sunucu 60 sn içinde sağlıklı olmadı"
+          tail -n 80 "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+
+      - name: Sözleşme testlerini çalıştır
+        run: flutter test test/contract --dart-define=SERVER_URL=http://localhost:5290
+
+      - name: Sunucu günlüğünü sakla
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sunucu-gunlugu
+          path: ${{ runner.temp }}/server.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Üretim imajı: derlenir, sonra gerçek bir PostgreSQL'e karşı Production yapılandırmasıyla (sıkı doğrulama) açılır.
+  # Root olmayan kullanıcı, yükleme klasörüne yazma, migration ve HEALTHCHECK (curl) burada denenmiş olur.
+  docker:
+    name: Docker imajı
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-pw
+          POSTGRES_DB: servis_ilan
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d servis_ilan"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compose dosyasını doğrula (örnek ayarla; imaj çekmez)
+        working-directory: server
+        run: docker compose --env-file .env.example config --quiet
+
+      - name: İmajı derle
+        run: docker build --tag servis-ilan-api:ci server
+
+      - name: Production yapılandırmasıyla aç
+        run: |
+          docker run --detach --name api --network host \
+            --env ASPNETCORE_ENVIRONMENT=Production \
+            --env ASPNETCORE_URLS=http://+:8080 \
+            --env "ConnectionStrings__Default=Host=localhost;Port=5432;Database=servis_ilan;Username=postgres;Password=ci-only-postgres-pw" \
+            --env Database__MigrateOnStartup=true \
+            --env "Auth__Secret=$(openssl rand -hex 32)" \
+            --env Admin__Phones__0=5000000000 \
+            --env PublicBaseUrl=https://api.ornek.test \
+            --env Sms__Provider=console \
+            servis-ilan-api:ci
+
+      - name: Sağlık denetimi (HEALTHCHECK) bekle
+        run: |
+          for i in $(seq 1 60); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' api)"
+            echo "$i: $status"
+            if [ "$status" = "healthy" ]; then exit 0; fi
+            if [ "$(docker inspect --format '{{.State.Running}}' api)" != "true" ]; then
+              echo "::error::Kapsayıcı kapandı"; docker logs api | tail -n 80; exit 1
+            fi
+            sleep 2
+          done
+          echo "::error::Kapsayıcı 120 sn içinde sağlıklı olmadı"; docker logs api | tail -n 80; exit 1
+
+      - name: Root olmayan kullanıcı ve yükleme klasörü
+        run: |
+          test "$(docker exec api id -u)" != "0"
+          docker exec api sh -c 'touch /data/uploads/.yazma-denemesi && rm /data/uploads/.yazma-denemesi'
+          curl --fail --silent http://localhost:8080/healthz
+
+      - name: Kapsayıcı günlüğü
+        if: always()
+        run: docker logs api | tail -n 100

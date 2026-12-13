@@ -4,14 +4,14 @@ Servis taşımacılığı sektörü için ilan platformu. Firmalar, araç sahipl
 
 **Ad ve alan adı:** Uygulamanın adı **Servisçiler Burada**, alan adı `serviscilerburada.com` (sizin; şimdilik sunucusu yok). Telefonun ana ekranında simgenin altına sığması için kısa etiket **Servisçiler** kullanılır; uygulama içinde ve mağaza adında tam ad geçer. Uygulama kimliği iOS ve Android'de `com.serviscilerburada.app` olarak ayarlıdır. Dart paket adı (`servis_ilan`), `ServisIlanApp` sınıfı ve GitHub deposu adı (`servis-ilan`) iç ad olarak bilerek korundu: kullanıcıya görünmezler, değiştirmek yüzlerce içe aktarma satırını bozma riski taşır.
 
-Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SMS yoktur, veriler cihazda saklanır.
+Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: veriler cihazda saklanır, SMS gönderilmez. Sunucu `server/` klasöründe yazıldı ve yerelde denendi; henüz hiçbir yerde yayında değil ve gerçek SMS bağlanmadı ([Sunucu](#sunucu)).
 
 ## Durum
 
 | Kontrol | Sonuç |
 | --- | --- |
 | `flutter analyze` | Sorun yok |
-| `flutter test` | 390 test geçti |
+| `flutter test` | 406 test geçti (49 sözleşme testi sunucu adresi verilmeden atlanır) |
 | Web derlemesi | Son kodla (yeni tasarım ve inceleme düzeltmeleri dahil) derlendi; 390×844 ölçüsünde ana sayfa, arama ve filtre sayfası gözle incelendi (12 Aralık 2026, [Tasarım](#tasarım)). Alan, çip, rozet ve kart yerleşimi ayrıca gerçek Nunito ile çizilen görüntülerde açık ve koyu temada incelendi |
 | Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada". Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi, testle korundu ve düzeltmeli kodla alınan simülatör ve emülatör görüntülerinde (filtre sayfası ×2, red sebebi sayfası ×2) doğrulandı. Gerçek cihazda denenmedi |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
@@ -19,7 +19,8 @@ Bu sürüm **sahte (mock) veriyle** çalışan bir MVP'dir: sunucu ve gerçek SM
 | iOS'ta ekran akışları | Akış testleri simülatörde geçti (12 Aralık 2026), [onay akışı](#onay-akışı) akışları dahil; 81 ekran görüntüsü alındı ve incelendi |
 | Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
 | Android emülatöründe ekran akışları | 17 akış testi Android 14 emülatöründe geçti (12 Aralık 2026), onay akışı akışları dahil; 81 ekran görüntüsü alındı ve incelendi, günlükte çökme yok |
-| Onay akışı ve yönetim paneli | Mock veride widget ve akış testleriyle, iOS simülatöründe ve Android emülatöründe akış testleriyle denendi (onay, red, yeniden gönderme, moderatör yetkisi). Gerçek cihazda ve gerçek sunucuda denenmedi |
+| Onay akışı ve yönetim paneli | Mock veride widget ve akış testleriyle, iOS simülatöründe ve Android emülatöründe akış testleriyle denendi (onay, red, yeniden gönderme, moderatör yetkisi). Yerel sunucuya karşı sözleşme testleriyle de denendi; gerçek cihazda ve yayındaki bir sunucuda denenmedi |
+| Sunucu (`server/`, .NET 10 + PostgreSQL) | 1086 sunucu testi geçti (yerel makine, 13 Aralık 2026). `test/contract` altındaki 49 Dart sözleşme testi, demo veriyle açılmış yerel sunucuya karşı 49/49 geçti. SMS kötüye kullanım korumaları (bekleme, telefon/ağ/genel sınırlar, kilit) canlı sunucuda gerçek eşiklerle denendi (21/21); bu denemede bulunan bir kilitleme açığı kapatıldı. GitHub'daki CI işi ([`server.yml`](.github/workflows/server.yml)), Docker imajı derlemesi, VPS kurulumu, gerçek SMS (Verimor) ve gerçek cihaz denenmedi. Ayrıntı: [server/README.md](server/README.md) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
 Onay akışından önce Android emülatöründen alınan 39 ekran görüntüsü de gözle incelendi: bozuk yerleşim ya da taşma yok, açık/koyu tema ve büyük yazı doğru çiziliyor, günlükte çökme yok. İlk çalıştırmada iki görüntü (`16-ilan-kaldirildi`, `17-ilan-silindi`) Android'de bir kare geriden geliyordu (kapanan onay penceresi hâlâ görünüyordu); bu test aracının ekran yakalama gecikmesiydi, uygulama hatası değildi. Yakalamadan önce bir kare çizip kısa süre bekleyerek giderildi ve görüntülerde yeniden doğrulandı.
@@ -228,6 +229,12 @@ Sunucuya gidip gelen modellerde `toJson` / `fromJson` hazırdır.
 
 ## Gerçek API'ye geçiş
 
+### Sunucu
+
+Sunucu `server/` klasöründedir (ASP.NET Core 10 + PostgreSQL 17; mimari `server/ARCHITECTURE.md`, çalıştırma, ayarlar, SMS maliyet koruması, Docker ve OVH VPS kurulumu `server/README.md`). Yerelde `cd server && dotnet run --project ServisIlan.Api --urls http://localhost:5290` ile açılır (`Seed:Demo=true` ile bu uygulamanın sahte verisinin aynısı yüklenir; geliştirmede SMS kodu `123456`), ardından `flutter test test/contract --dart-define=SERVER_URL=http://localhost:5290` istemcinin gerçek API sınıflarını ona karşı sınar. Bu test tek adresten onlarca hesap açtığı için sunucu gevşetilmiş sınırlarla başlatılmalıdır ([ayarlar](server/README.md#dart-sözleşme-testini-yerel-sunucuya-karşı-çalıştırma)).
+
+### Uygulama tarafı
+
 Hedef mimari: **mobil uygulama → ASP.NET Core Web API → PostgreSQL** (OVHCloud VPS). Mobil uygulama veritabanına doğrudan bağlanmaz; dosyalar da API üzerinden yüklenir.
 
 ```powershell
@@ -236,17 +243,17 @@ C:\src\flutter\bin\flutter.bat run --dart-define=USE_API=true --dart-define=API_
 
 Veri kaynağı `lib/providers/repository_providers.dart` dosyasında seçilir. API modunda ayrıca açılışta oturum `GET /api/users/me` ile geri yüklenir; uygulama arka plandan dönünce veriler yeniden istenir; ilan detayı, firma profili ve favoriler ekran kapanınca bellekte tutulmaz. Ana sayfa, arama, ilanlarım, favoriler ve bildirimler aşağı çekilerek yenilenir. Yenileme başarısız olursa ekrandaki veri kalır; arama filtresi, il ya da hesap değiştiyse eski veri yerine hata gösterilir.
 
-API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla sınandı, gerçek sunucuyla denenmedi):
+API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla ve yerel `server/` sunucusuna karşı `test/contract` ile sınandı; yayındaki bir sunucuyla denenmedi):
 
 | Alan | Uç noktalar |
 | --- | --- |
-| Kimlik | `POST /api/auth/otp` `{phone}` · `POST /api/auth/login` `{phone, code}` → `{token, account}` · `POST /api/auth/register` (kayıt bilgileri + `code`) → `{token, account}` |
+| Kimlik | `POST /api/auth/otp` `{phone}` · `POST /api/auth/login` `{phone, code}` → `{token, account}` · `POST /api/auth/register` (kayıt bilgileri + `code`) → `{token, account}` · `POST /api/auth/logout` |
 | Kullanıcı | `GET` / `PUT` / `DELETE /api/users/me` |
 | Firma | `GET /api/companies/{id}` · `GET /api/companies/{id}/listings` |
 | İlan | `GET /api/listings` (`province`, `featured`, `limit`) · `GET /api/listings/mine` · `GET /api/listings/{id}` · `POST /api/listings` · `PUT` / `DELETE /api/listings/{id}` |
 | İlan işlemleri | `POST /api/listings/{id}/unpublish` · `/renew` · `/reports` · `GET /api/listings/{id}/contact` |
 | Arama | `GET /api/search/listings` (`q`, `type`, `province`, `district`, `vehicleType`, `capacityMin`, `capacityMax`, `timeBand`, `experience`, `onlyNew`, `salaryMin`, `salaryMax`) |
-| Onay (moderatör ve yönetici) | `GET /api/moderation/listings?status=pending` (en eskiden yeniye) · `GET /api/moderation/count` → `{ "count": 3 }` · `POST /api/moderation/listings/{id}/approve` · `POST /api/moderation/listings/{id}/reject` `{reason}` |
+| Onay (moderatör ve yönetici) | `GET /api/moderation/listings?status=pending` (en eskiden yeniye) · `GET /api/moderation/count` → `{ "count": 3 }` · `POST /api/moderation/listings/{id}/approve` `{submittedAt}` · `POST /api/moderation/listings/{id}/reject` `{reason, submittedAt}` |
 | Yönetici | `GET /api/admin/moderators` · `GET /api/admin/users?query=` · `PUT /api/admin/users/{id}/moderator` `{enabled}` |
 | Favoriler | `GET /api/favorites` · `GET /api/favorites/ids` · `PUT` / `DELETE /api/favorites/{id}` |
 | Bildirimler | `GET /api/notifications` · `POST /api/notifications/{id}/read` · `POST /api/notifications/read-all` |
@@ -261,6 +268,8 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - `POST /api/listings`, `PUT /api/listings/{id}`, `unpublish`, `renew` ve `PUT /api/users/me` güncel nesnenin tamamını döndürür (`204 No Content` değil).
 - Aramada `district` yinelenebilir (`district=a&district=b`; ASP.NET Core'da `string[] district`). Seçilen ilçelerden birini kapsayan ya da ilçe listesi boş olan (ilin tamamı) ilan eşleşir.
 - Yetkisiz istek `403` (`code: "forbidden"`), zaten değerlendirilmiş ya da onay beklemeyen ilan `409` (`code: "invalid_state"`), geçersiz red sebebi `400` (`code: "invalid_reason"`) döner.
+- `submittedAt` yetkilinin ekranda gördüğü değerdir. İlan bu arada yeniden gönderilmişse sunucu `409` (`code: "conflict"`) döner; uygulama ilanı yeniler ve karar yeniden verilir.
+- Sınır yanıtları: çok sık istek `429` (`rate_limited`), SMS gönderilemiyor ya da genel SMS tavanı doldu `503` (`sms_unavailable`), açık ilan ya da favori sınırı `409` (`limit_reached`), aynı ilanın tekrarı `409` (`duplicate_listing`), kayıtlı numarayla üyelik `409` (`phone_taken`). Uygulama `message` metnini gösterir. Eşikler: [server/README.md](server/README.md#kötüye-kullanım-ve-maliyet-koruması).
 - `approve` ve `reject` güncel ilanı, `PUT .../moderator` güncel `User` nesnesini döndürür. `GET /api/admin/moderators` önce yöneticileri, sonra moderatörleri (ada göre) `User` olarak, telefon maskesiz döner. `GET /api/admin/users?query=` telefon rakamlarıyla (başında `0` ya da `+90` olabilir) ya da ad / firma adı parçasıyla en çok 20 `Account` döner; yöneticiler `staffRole` ile görünür. Zaten o roldeki kullanıcıya `PUT .../moderator` bir şey yapmaz ve bildirim göndermez; yönetici hesabında `403` verir.
 - Anlık (push) bildirim henüz yoktur; uygulama içi bildirim listesi hazırdır.
 
@@ -268,7 +277,7 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 
 - Kimlikler metindir (`"l-1"`; sayı değil).
 - Enum değerleri camelCase metin olarak gider ve döner (`"driver"`, `"vehicleWanted"`, `"published"`): `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. Sayı ya da PascalCase kabul edilmez; uygulama tanımadığı değerde hata verir.
-- Ücretler tam sayı TL'dir. Telefon ülke kodu olmadan 10 hanedir (`5000000001`).
+- Ücretler tam sayı TL'dir (1 ile 1.000.000 arası). Telefon ülke kodu olmadan 10 hanedir (`5000000001`).
 - `startTime` / `endTime` `HH:mm` biçimindedir. Zaman damgaları UTC ISO-8601'dir (`2026-12-11T09:00:00Z`). `details.startDate` yalnızca tarihtir (`yyyy-MM-dd`; sunucuda `DateOnly`).
 - Her ilan yanıtında `contact: { allowCall, allowWhatsApp }` bulunur.
 - Onay alanları: `moderation` (`"pending"`, `"approved"`, `"rejected"`), `rejectionReason`, `submittedAt` (en son onaya gönderilme), `reviewedAt`, `reviewedByName` (karar vereni gösteren kısa ad, örn. `"Zeynep A."`). Alan yoksa uygulama `approved` sayar; `submittedAt` yoksa `createdAt` kullanılır. Onay beklerken ve reddedilmişken `publishedAt` / `expiresAt` yer tutucudur, onayda yeniden yazılır; uygulama bunları yalnızca onaylı ilanda gösterir.
@@ -338,7 +347,7 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - İlan başlığına, güzergâha, açıklamaya ve ad alanlarına telefon numarası yazılamaz.
 - Seçilen fotoğraftaki konum (GPS) ve diğer üst veriler yüklemeden önce silinir; yalnızca JPEG ve PNG yüklenir.
 - Android'de otomatik yedekleme ve cihazdan cihaza aktarım kapalıdır (`allowBackup="false"`, `data_extraction_rules.xml`): şifreli oturum kaydı Keystore anahtarına bağlıdır, başka telefona taşınamaz; yeni telefonda yeniden giriş yapılır.
-- API modunda oturum anahtarı ve hesabın son kopyası güvenli depoda tutulur; çıkışta, hesap silmede ve `401` yanıtında silinir. iOS Anahtar Zinciri uygulama silinince boşalmadığı için yeni kurulumun ilk açılışında da silinir.
+- API modunda oturum anahtarı ve hesabın son kopyası güvenli depoda tutulur; çıkışta, hesap silmede ve `401` yanıtında silinir (çıkışta anahtar sunucuda da iptal edilir). iOS Anahtar Zinciri uygulama silinince boşalmadığı için yeni kurulumun ilk açılışında da silinir.
 - Üyelikte aydınlatma metni onayı alınır; hesap uygulama içinden silinebilir.
 - `legal_screen.dart` içindeki metinler **taslaktır**; yayın öncesi bir hukukçuya hazırlatılmalıdır.
 
@@ -417,8 +426,8 @@ Doğrulanamayanlar: Netgsm API dokümanı ve Mutlucell sayfaları açılmadı; P
 Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. Sıra:
 
 1. **Verimor onayı** (bireysel abonelik, belgeler yüklendi): onay gelince [SMS sağlayıcı seçimi](#sms-sağlayıcı-seçimi) bölümündeki kontrol listesi doldurulur (başlık, başlıksız gönderim, API için ek imza, İYS). Olumsuzsa İletimerkezi'ne geçilir.
-2. **Sunucu (ASP.NET Core + PostgreSQL, OVHCloud):** [Gerçek API'ye geçiş](#gerçek-apiye-geçiş) bölümündeki sözleşme uygulanır. Doğrulama kodunu sunucu üretir, Verimor `/v2/otp` ile gönderir ve doğrular. SMS gönderimi `ISmsSender` arayüzünün arkasına konur (sağlayıcı değişirse uygulama etkilenmez). Sunucu kontrol listesi (hız sınırı, günlük harcama tavanı, kod ömrü, deneme sınırı) aynı bölümdedir.
-3. **App Store inceleme hesabı:** İnceleyici SMS alamayacağı için sunucuda yalnızca bir demo numarası için, yapılandırmayla açılıp kapanan sabit kod tanımlanır.
+2. **Sunucu (ASP.NET Core + PostgreSQL, OVHCloud):** `server/` klasöründe yazıldı ve yerelde denendi; OVHCloud'a henüz kurulmadı. Kalanlar: Verimor bilgilerini girip gerçek SMS ile denemek ve VPS'e kurmak ([server/README.md](server/README.md)).
+3. **App Store inceleme hesabı:** İnceleyici SMS alamayacağı için sunucuda yalnızca bir demo numarasına sabit kod tanımlanabilir (`Auth:ReviewAccounts`); kurulumda ayarlanır, inceleme bitince kapatılır.
 4. **Uygulamayı gerçek sunucuya bağlama** (`USE_API=true`, `API_BASE_URL`) ve gerçek iPhone ve Android'de deneme: kod otomatik doluyor mu, SMS ulaşıyor mu, bekleme ve hata iletileri doğru mu.
 5. Sunucu ayağa kalkana kadar uygulama sahte kodla çalışmaya devam eder (yalnızca demo ve testler için; mağazaya sahte kodla çıkılmaz).
 
@@ -428,9 +437,9 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [ ] Android'de gerçek telefonda deneme (derleme ve emülatör akışı için [`android.yml`](#android-doğrulaması-github-actions) sonucuna bakın)
 - [ ] Android yükleme anahtarı (upload keystore) ve release imzalaması (şu an release derlemesi debug anahtarıyla imzalanıyor)
 - [ ] iPad kararı: iOS hedefi şu an iPhone + iPad. Ya iPad'de de denenip mağaza görselleri hazırlanmalı ya da hedef yalnızca iPhone yapılmalı
-- [ ] Sunucuda çıkışta anahtarı iptal eden uç ve uygulamadan çağrılması; anahtarlara geçerlilik süresi
-- [ ] `POST /api/files` için kimlik doğrulama kararı ve sahipsiz dosya temizliği
-- [ ] İlk yönetici hesabının nasıl atanacağı: arayüzden yönetici yetkisi verilemez. Önerilen: ilk yönetici veritabanında elle atanır (`staffRole = admin`); sonraki yöneticiler de aynı yolla eklenir. Demo yöneticisi (0500 000 00 00) yalnızca mock veridedir, gerçek sunucuda bulunmamalıdır
+- [x] Sunucuda çıkışta anahtarı iptal eden uç, uygulamadan çağrılması ve anahtarlara geçerlilik süresi (yerel sunucuda denendi)
+- [x] `POST /api/files`: anahtarsız yükleme sınırlarla kabul ediliyor, hiçbir kayda bağlanmayan dosyalar temizleniyor
+- [ ] İlk yönetici: arayüzden yönetici yetkisi verilemez; sunucu kurulumunda `Admin:Phones` ayarına gerçek numara yazılmalı. Demo yöneticisi (0500 000 00 00) gerçek sunucuda bulunmamalıdır
 - [ ] Onay kuyruğunun işleyişi: kim ve ne kadar sürede karar verecek. Yeni ilan gelince yetkiliye bildirim (push) gitmez; kuyruğa yalnızca uygulamadan bakılır
 - [ ] KVKK aydınlatma metni ve kullanım koşulları
 - [ ] Destek e-postası (`destek@example.com` yer tutucudur; alan adında kutu açılınca `destek@serviscilerburada.com` yapılabilir)
@@ -439,7 +448,7 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [ ] Marka simgesi: şu anki simge (iOS, Android ve web) kodla çizilmiş sade bir servis minibüsü; kurumsal bir kimlik varsa tasarımcıdan alınmalı
 - [ ] Gerçek SMS: Verimor onayı, sunucuda kod üretme ve gönderme, App Store inceleme hesabı için sabit kod; sahte kod (123456) kaldırılmadan mağazaya çıkılmaz ([Sonraki işler](#sonraki-işler-plan), [SMS sağlayıcı seçimi](#sms-sağlayıcı-seçimi))
 - [ ] API adresi, push bildirim
-- [ ] Kullanıcı engelleme: App Store, kullanıcı içeriği olan uygulamalarda şikâyetin yanında bunu da bekler (kural 1.2); henüz yok
+- [ ] Kullanıcı engelleme ve yayındaki ilanı kaldırma: App Store, kullanıcı içeriği olan uygulamalarda şikâyetin yanında bunu da bekler (kural 1.2). Şu an yetkili onaylanmış bir ilanı kaldıramaz, şikâyetleri göremez ve kullanıcı engelleyemez
 - [ ] İl / ilçe listesini resmî kaynakla karşılaştırma (81 il, 973 ilçe)
 
 ## Kapsam dışı (ilk sürüm)

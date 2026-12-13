@@ -1,0 +1,102 @@
+# Servisçiler Burada API: PostgreSQL + API + Caddy (otomatik TLS). Tek VPS, tek API örneği.
+#
+#   cp .env.example .env && nano .env     # tüm DEĞİŞTİR satırlarını doldurun
+#   docker compose up -d --build
+#   docker compose logs -f api
+#
+# Dışarı açılan tek şey Caddy'nin 80/443 portlarıdır. PostgreSQL ve API yalnızca iç ağdadır.
+# Sır varsayılanı YOKTUR: ":?" ile işaretli değişken .env'de yoksa compose hata verip durur.
+name: servis-ilan
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: servis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde tanımlı olmalı (openssl rand -hex 24)}
+      POSTGRES_DB: servis_ilan
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # ports: YOK. Veritabanı yalnızca iç ağdan (postgres:5432) erişilebilir. Bakım için: docker compose exec postgres psql -U servis servis_ilan
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U servis -d servis_ilan"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [internal]
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: servis-ilan-api:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=servis_ilan;Username=servis;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde tanımlı olmalı}
+      Database__MigrateOnStartup: ${MIGRATE_ON_STARTUP:-true}
+      Auth__Secret: ${AUTH_SECRET:?AUTH_SECRET .env içinde tanımlı olmalı (openssl rand -hex 32)}
+      Admin__Phones__0: ${ADMIN_PHONE:?ADMIN_PHONE .env içinde tanımlı olmalı (5XXXXXXXXX)}
+      PublicBaseUrl: https://${API_DOMAIN:?API_DOMAIN .env içinde tanımlı olmalı}
+      Sms__Provider: ${SMS_PROVIDER:-verimor}
+      Sms__Verimor__Username: ${VERIMOR_USERNAME:-}
+      Sms__Verimor__Password: ${VERIMOR_PASSWORD:-}
+      Sms__Verimor__SourceAddr: ${VERIMOR_SOURCE_ADDR:-}
+      Sms__AutofillDomain: ${SMS_AUTOFILL_DOMAIN:-}
+      Sms__HourlyLimit: ${SMS_HOURLY_LIMIT:-300}
+      Sms__DailyLimit: ${SMS_DAILY_LIMIT:-2000}
+      # Caddy bu ağdadır; X-Forwarded-For yalnızca buradan gelirse gerçek istemci adresi sayılır (aşağıdaki ağ alt ağıyla aynı olmalı).
+      Proxy__KnownNetworks__0: 172.28.0.0/24
+      Uploads__Path: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    expose:
+      - "8080"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks: [internal]
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN .env içinde tanımlı olmalı}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL .env içinde tanımlı olmalı}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

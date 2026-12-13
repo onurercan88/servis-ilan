@@ -217,7 +217,14 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: _number(draft.salaryMin, 'En az', suffix: 'TL')),
+        Expanded(
+          child: _number(
+            draft.salaryMin,
+            'En az',
+            suffix: 'TL',
+            validator: validateSalaryAmount,
+          ),
+        ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: _number(
@@ -227,9 +234,10 @@ class _ListingFormFieldsState extends ConsumerState<ListingFormFields> {
             validator: (value) {
               final min = int.tryParse(draft.salaryMin.text);
               final max = int.tryParse(value ?? '');
-              return min != null && max != null && max < min
-                  ? 'En azdan küçük olamaz'
-                  : null;
+              return validateSalaryAmount(value) ??
+                  (min != null && max != null && max < min
+                      ? 'En azdan küçük olamaz'
+                      : null);
             },
           ),
         ),

@@ -11,15 +11,23 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/models.dart';
 import '../../providers/core_providers.dart';
-import '../../providers/repository_providers.dart';
+import '../../providers/otp_provider.dart';
 import '../../providers/return_location_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../shared/widgets/common.dart';
 
 class OtpArgs {
-  const OtpArgs({required this.phone, this.registration});
+  const OtpArgs({
+    required this.phone,
+    this.registration,
+    this.resendIn = OtpRequests.resendAfter,
+  });
 
   final String phone;
+
+  /// "Tekrar gönder" düğmesinin açılmasına kalan süre. Daha önce gönderilen kod
+  /// kullanılıyorsa 60 saniyeden azdır.
+  final Duration resendIn;
 
   /// Doluysa doğrulama sonrası üyelik tamamlanır, boşsa giriş yapılır.
   final RegistrationRequest? registration;
@@ -35,25 +43,26 @@ class OtpScreen extends ConsumerStatefulWidget {
 }
 
 class _OtpScreenState extends ConsumerState<OtpScreen> {
-  static const _resendAfter = 60;
   static const _tabs = ['/home', '/search', '/create', '/account'];
 
   final _code = TextEditingController();
   Timer? _timer;
-  var _remaining = _resendAfter;
+  var _remaining = 0;
   var _busy = false;
+  var _resending = false;
   var _notRegistered = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _startCountdown();
+    _startCountdown(widget.args.resendIn);
   }
 
-  void _startCountdown() {
+  void _startCountdown(Duration wait) {
     _timer?.cancel();
-    _remaining = _resendAfter;
+    _remaining = (wait.inMilliseconds / 1000).ceil();
+    if (_remaining <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       setState(() => _remaining--);
@@ -69,13 +78,20 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   }
 
   Future<void> _resend() async {
+    // Yanıt beklenirken ikinci dokunuş ikinci SMS istemesin.
+    if (_resending) return;
+    _resending = true;
     try {
-      await ref.read(authRepositoryProvider).requestOtp(widget.args.phone);
+      final ticket = await ref
+          .read(otpRequestsProvider)
+          .send(widget.args.phone);
       if (!mounted) return;
-      setState(_startCountdown);
+      setState(() => _startCountdown(ticket.resendIn));
       showMessage(context, 'Kod tekrar gönderildi.');
     } catch (error) {
       if (mounted) showMessage(context, errorMessage(error));
+    } finally {
+      _resending = false;
     }
   }
 

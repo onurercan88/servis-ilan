@@ -1,0 +1,23 @@
+# İmaja yalnızca API kaynağı girer (Dockerfile yalnızca ServisIlan.Api/ kopyalar); bu liste bağlamı da küçültür ve sır sızdırmaz.
+**/bin/
+**/obj/
+**/uploads/
+**/TestResults/
+**/.vs/
+**/*.user
+
+# Geliştirme ayarları (sabit OTP kodu, geliştirme veritabanı parolası) imaja girmez.
+**/appsettings.Development.json
+**/appsettings.Local.json
+
+# Sırlar ve dağıtım dosyaları
+.env
+.env.*
+Caddyfile
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# Test projesi, belgeler
+ServisIlan.Api.Tests/
+*.md

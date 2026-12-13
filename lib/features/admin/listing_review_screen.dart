@@ -62,6 +62,14 @@ class _ListingReviewScreenState extends ConsumerState<ListingReviewScreen> {
     _backToList();
   }
 
+  /// İlan bu arada değişmiş: güncel hali getirilir, karar yeniden verilir.
+  void _reload(Object error) {
+    ref
+      ..invalidate(pendingListingsProvider)
+      ..invalidate(listingProvider(widget.listingId));
+    showMessage(context, errorMessage(error));
+  }
+
   Future<void> _approve(Listing listing) async {
     final approved = await confirm(
       context,
@@ -75,14 +83,20 @@ class _ListingReviewScreenState extends ConsumerState<ListingReviewScreen> {
     if (!approved || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(moderationActionsProvider).approve(listing.id);
+      await ref
+          .read(moderationActionsProvider)
+          .approve(listing.id, submittedAt: listing.submittedAt);
     } catch (error) {
       if (!mounted) return;
       if (isFinalReviewError(error)) {
         _leave(error);
       } else {
         setState(() => _busy = false);
-        showMessage(context, errorMessage(error));
+        if (isStaleReviewError(error)) {
+          _reload(error);
+        } else {
+          showMessage(context, errorMessage(error));
+        }
       }
       return;
     }
@@ -95,7 +109,7 @@ class _ListingReviewScreenState extends ConsumerState<ListingReviewScreen> {
     if (result == true) {
       _finish('İlan reddedildi; sebep sahibine iletildi.');
     } else if (result is AppException) {
-      _leave(result);
+      isStaleReviewError(result) ? _reload(result) : _leave(result);
     }
   }
 

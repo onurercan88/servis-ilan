@@ -8,9 +8,9 @@ name: Android derlemesi
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'server/**', 'test/contract/**']
   pull_request:
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'server/**', 'test/contract/**']
   workflow_dispatch:
 
 permissions:

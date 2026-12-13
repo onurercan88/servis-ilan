@@ -41,3 +41,8 @@ bool isFinalReviewError(Object error) =>
     (error.code == 'invalid_state' ||
         error.code == 'not_found' ||
         error.code == 'forbidden');
+
+/// Yetkili incelerken sahibi ilanı yeniden göndermiş: ekrandan çıkılmaz, güncel
+/// hali getirilip yeniden incelenir.
+bool isStaleReviewError(Object error) =>
+    error is AppException && error.code == 'conflict';

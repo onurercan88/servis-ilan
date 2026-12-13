@@ -1,0 +1,195 @@
+# Sunucu mimarisi (server/)
+
+.NET 10, ASP.NET Core Web API (controller), EF Core 10 + Npgsql, PostgreSQL 17. Sözleşme kaynağı: kökteki
+`README.md` ve Dart kodu (çelişirse Dart kodu geçerlidir). Mobil uygulama (`lib/`, `test/`) bu klasörün işi değildir.
+
+## Klasörler
+
+```
+ServisIlan.Api/
+  Program.cs                 İnce: modülleri ekler, ara katmanı kurar. Sonu "public partial class Program;"
+  Domain/                    Enums.cs (README ile birebir camelCase), Entities.*.cs, DomainExtensions
+  Data/                      AppDbContext, Configurations/*, Migrations/, EnumConversions
+  Infrastructure/
+    Json/ Errors/ Auth/ Sms/ RateLimiting/ Abuse/ Http/ Options/ Text/ Maintenance/ Audit/
+    ServiceCollectionExtensions.cs   AddServisIlanInfrastructure + Kestrel sınırları
+    WebApplicationExtensions.cs      açılış doğrulaması, ara katman SIRASI, uç noktalar
+  Features/Auth | Listings | Moderation     her biri <Ad>Module.cs ("Add<Ad>Feature") + controller + servis
+  Features/Demo              yalnızca geliştirme: Seed:Demo=true ile mock_seed.dart verisini yükler (controller yok)
+ServisIlan.Api.Tests/        xunit; ApiFactory, TestData, ProbeController (yalnızca testte)
+Dockerfile, docker-compose.yml, Caddyfile, .env.example   dağıtım (README.md "Docker ile dağıtım" ve "OVH VPS kurulumu")
+```
+
+## Yeni uç nokta eklemek
+
+1. `Features/<Ad>/` altına `[ApiController] [Route("api/...")]` controller. Controller ince: bağlama, `ICurrentUser`, servis çağrısı.
+   İş kuralı serviste; beklenen hata `throw ApiException.Validation/NotFound/Conflict/Forbidden/RateLimited(...)` (Türkçe mesaj).
+2. İstek/yanıt DTO'ları C# `record`; doğrulama öznitelikleri **kurucu parametresine** (`[Required] string Name`), `[property:]` kullanmayın (500 verir).
+3. Servisleri `<Ad>Module.cs` içine kaydedin; `Program.cs` zaten çağırıyor.
+4. Varsayılan güvenli: oturumsuz uç için `[AllowAnonymous]` yazılmalı; rol için `[Authorize(Policy = AuthPolicies.Staff|Admin)]`.
+5. Hız sınırı: POST/PUT/PATCH/DELETE uçlarına "writes" politikası otomatik eklenir. Özel politika için `[EnableRateLimiting(RateLimitPolicies.X)]`.
+6. Liste uçları sonucu `Paging.Clamp(limit)` ile sınırlar (varsayılan 50, en çok 200).
+7. Veritabanı değişikliği: `dotnet dotnet-ef migrations add <Ad> --project ServisIlan.Api --startup-project ServisIlan.Api --output-dir Data/Migrations`
+   (server/ içinden; önce `dotnet tool restore`). Modelle migration ayrışırsa `DatabaseModelTests` kırılır.
+
+## Sözleşme kuralları
+
+- **Hata:** her hata `{ "code", "message" }`; mesaj Türkçe ve iç ayrıntı içermez. Kodlar: `ErrorCodes`. 500 genel mesaj döner, ayrıntı yalnızca günlükte.
+  Eşleşmeyen rota 404, yanlış yöntem 405, büyük gövde 413, yanlış içerik türü 415, sınır 429 (+`Retry-After`) bu biçimdedir.
+- **JSON:** camelCase, `null` açıkça yazılır, enum yalnızca camelCase metin (sayı/PascalCase reddedilir), `DateTimeOffset` UTC `...Z`,
+  `DateOnly` `yyyy-MM-dd`, `TimeOnly` `HH:mm`. jsonb'ye yazarken `JsonDefaults.Options` kullanın. Derinlik sınırı 16.
+- **Kimlik:** opak Bearer anahtar (43 karakter), veritabanında yalnızca SHA-256 özeti. Rol/yetki **her istekte veritabanından** okunur;
+  engellenen/silinen kullanıcı anında 401. İstemciden gelen rol alanı hiçbir yerde kullanılmaz. Süre 90 gün, kayan (günde en çok bir yazım).
+- **Telefon:** `PhoneNumber.Normalize` (10 hane, 5XXXXXXXXX). Herkese açık metinler `PhoneTextGuard.ContainsPhone` ile denetlenir.
+  SMS günlüğünde ve sayaçlarda düz telefon yoktur (`SecretHasher.PhoneHash`, HMAC).
+- **Zaman:** yalnızca `TimeProvider` (testte `TestClock`). `DateTime.UtcNow` kullanmayın.
+- **Denetim:** `db.Audit(clock, actorId, "listing.approve", "listing", id, detay)`: aynı `SaveChanges` ile yazılır, sır koymayın.
+- **Sahip bilgisi:** ad/firma/görsel değişince `ListingOwnerSync.RefreshAsync(db, userId)` çağrılır.
+
+## Kötüye kullanım ve maliyet koruması (sayılar öneridir; `Abuse:*` ile ayarlanır, PostgreSQL'de tutulur, yeniden başlatmada sıfırlanmaz)
+
+| Koruma | Varsayılan | Nerede |
+|---|---|---|
+| Aynı telefona SMS bekleme (geri çekilmeli) | 60 sn, her ek gönderimde x2, en çok 900 sn (1 saatlik pencere) | `IUsageLimiter` |
+| Aynı telefona SMS | 3/5 dk (geri çekilmeyle pratikte erişilemez; `ResendBackoffFactor=1` ile sınanır), 5/saat, 10/gün; **aynı ağdan aynı telefona 5/gün** (tek ağ başkasının günlük hakkını bitiremesin) | `IUsageLimiter` |
+| Aynı ağdan SMS (IPv4 /32, IPv6 /64) | 10/saat, 30/gün; aşılınca ağ 60 dk engellenir (`abuse_blocks`, düz 429, ayrıntı sızdırmaz) | `IUsageLimiter`, `AbuseBlocker` |
+| Aynı ağdan **farklı** telefon (numara tarama) | 5/saat, 10/gün (aşılınca aynı ağ engeli) | `IUsageLimiter` |
+| Tüm uygulama (maliyet tavanı) | `Sms:HourlyLimit` 300/saat, `Sms:DailyLimit` 2000/gün; aşılınca **503 `sms_unavailable`** + Warning günlüğü, pencere kayınca kendiliğinden açılır | `IUsageLimiter` |
+| Tüm uygulama (devre kesici) | son 60 dk içinde en az 50 OTP isteği ve başarı oranı < %10 ise yeni numaralara gönderim durur (sabit kodlu hesaplar sayılmaz) | `SmsRuntime` |
+| Kod doğrulama | ağ başına kod başına 5 deneme, kod toplam 15; (telefon, ağ) 1 saatte 10 yanlış **gerçek tahmin** -> yalnızca o ağ 1 saat kilitli; tüm ağlardan 30 yanlış -> telefon her ağa 1 saat kilitli (kilit yeni OTP isteğini de 429 yapar); IP başına 20/dk. Canlı kod yokken ya da altı hane olmayan girişte hiçbir sayaç işlemez | `OtpService`, `OtpVerify` |
+| Kotalar (IQuotaCounter, UTC günü) | ilan 10, şikâyet 20, telefon açma 200, yükleme/kullanıcı 40, oturumsuz yükleme/ağ 20, yükleme/ağ 50 dosya + 100 MB, kullanıcı toplamı 50 MB, kayıt/ağ 10, kod doğrulama/(telefon, ağ) 30 saatte. Kullanıcıya özgü kotaların öznesi telefonun anahtarlı özetidir (`UserQuotaSubject`): hesabı silip yeniden açmak sınırı sıfırlamaz | ilgili özellik (`FileUploadService`, `AuthService`) |
+| Sunucu çapında yükleme kapıları | oturumsuz bekleyen dosyalar toplam 1 GB; yükleme diskinde boş alan 1 GB altındaysa hiçbir yükleme kabul edilmez (503 `service_unavailable`) | `FileUploadService` |
+| HTTP: IP başına genel | 300/dk | `EarlyRateLimitMiddleware` (kimlikten önce) |
+| HTTP: otp isteği IP | 30/saat (telefon başına bellek sayacı YOKTUR: SMS göndermeyen istekler başkasının numarasını tüketebilirdi; telefon sınırları `ISmsDispatcher`dadır) | `[EnableRateLimiting(OtpRequest)]` |
+| HTTP: kod doğrulama IP, telefon açma/kullanıcı, yükleme IP, yazma/kullanıcı | 20/dk · 10/dk 60/saat · 10/dk · 60/dk | adlandırılmış politikalar |
+| HTTP: herkese açık okuma (ilan listesi/detayı, arama, firma) IP başına | 120/dk (`Browse`; tarama/scraping) | `[EnableRateLimiting(Browse)]` |
+| Telefon açma (iş kuralı): **farklı** ilan sayısı | kullanıcı 10/dk, 60/saat, 200/gün; ağ (IP) 20/dk, 120/saat; aynı ilanı yeniden açmak sayılmaz | `ContactRevealGuard` |
+| Aynı anda açık ilan | kullanıcı başına 20 (onay bekleyen + yayındaki); aşılınca 409 `limit_reached` | `ListingService` |
+| İlan düzenleme / kopya içerik | günde 30 düzenleme (yalnızca gerçek değişiklik); aynı tür+başlık+açıklama+güzergâh notu+bölge 24 saat içinde 409 `duplicate_listing` (anahtarı değiştirmeyen düzenleme denetlenmez) | `ListingService` |
+| Listenin başına dönme | yeniden yayınlama ilanı günde en çok 1 kez başa alır (`BumpsPerListingPerDay`) | `ListingService` |
+| Favori, arama | favori 500/kullanıcı (409 `limit_reached`); `q` <= 100 karakter ve `district` <= 50 (aşılırsa 400); arama sonucu <= 200 ve liste `limit` <= 100 (üstü sessizce kırpılır) | `FavoritesService`, `ListingSearchService` |
+| Gövde | JSON 1 MB, yükleme 5 MB + 64 KB; JSON derinliği 16 | `RequestSizeLimitMiddleware`, Kestrel |
+| Zaman aşımı | istek 30 sn, yükleme 60 sn, başlık 10 sn, en düşük hız 240 B/sn, DB komutu 5 sn | Kestrel, `RequestTimeouts`, EF |
+| Saklama | SmsSendLog 7 gün, OTP 1 gün, anahtar 30 gün, süresi dolan ağ engeli ve kota sayacı | `DataRetentionService` (saatlik) |
+| Bağlanmamış dosya | 2 saat sonra diskten ve `uploaded_files` tablosundan silinir | `UnattachedFileCleanup` (30 dk) |
+
+Kurallar: **OTP SMS'inin tek yolu `ISmsDispatcher`** (sınır, gönderim, günlük). `ISmsSender` doğrudan çağrılmaz; sınıra takılan istek sağlayıcıya ulaşmaz.
+Sayım yalnızca harcanan kayıtlara bakar (Queued/Sent/Failed); `Blocked` kayıtlar tutulur ama sayılmaz. `Suppressed` (sınırı geçti ama SMS gitmedi: engelli kullanıcı / `Sms:BlockedPhones`) telefon ve ağ sayaçlarına girer, global harcamaya ve devre kesici oranına girmez. Sayaçlar `pg_advisory_xact_lock` altında
+(global + ağ + telefon anahtarı, sabit sırayla) yazılır: eşzamanlı 20 istek sınırı aşamaz (test: `UsageLimiterTests`).
+İstemci ağı yalnızca güvenilen vekilden (`Proxy:KnownProxies/KnownNetworks`, boşsa loopback + 172.16.0.0/12) gelen `X-Forwarded-For` ile belirlenir.
+Uç kuralları: `/api/auth/otp` -> `OtpRequest` (IP) + `ISmsDispatcher`; login/register -> `OtpVerify` + `otp.verify` kotası; dosya -> `[UploadEndpoint]`
++ `[RequestTimeout("upload")]` + `Upload`; telefon açma -> `Contact` + günlük kota.
+
+### Kimlik özelliğinin kuralları (Features/Auth)
+
+- **Yanıt sızdırmaz:** `POST /api/auth/otp` her numara için 204 (ya da aynı 429/503) verir; kayıtlı, engelli, kara listede ya da yeni numara ayırt edilmez.
+  Engelli kullanıcı ve `Sms:BlockedPhones` numaraları aynı sınırlardan geçer ama SMS gitmez (`ISmsDispatcher.SimulateOtpAsync`, kayıt `Suppressed`);
+  süre, son gönderim sürelerinin üstel ortalamasıyla (`SmsRuntime.TypicalSendDuration`) yaklaşıklanır, birebir ölçülmedi.
+- **Sayaç hakkı sağlayıcı çağrısından ÖNCE ayrılır** ve sağlayıcı hatası iade edilmez (saldırgan hata tetikleyip sınırı atlayamaz).
+  Challenge ise SMS `Sent` olduktan SONRA yazılır: sınıra takılan ya da başarısız istek kurbanın geçerli kodunu geçersiz kılamaz.
+  Hak alındıktan sonra gönderim ve kayıt isteğin iptaline bağlanmaz (bağlantısı kopan kullanıcıya giden kod geçerli kalır). SMS gitmeyen (engelli) numarada
+  hiçbir kodla eşleşmeyen bir challenge yazılır: deneme ve kilit davranışı diğer numaralardan ayırt edilemez.
+- **Doğrulama:** kod HMAC özetiyle tutulur, sabit zamanlı karşılaştırılır, kullanılan kod tekrar kullanılamaz. `not_found` (giriş) ve `phone_taken` (kayıt)
+  yalnızca kod DOĞRULANDIKTAN sonra döner; giriş `not_found` ve kayıt `phone_taken` kodu tüketmez (aynı kod, geçerlilik ve hak süresi içinde diğer işlemde kullanılabilir; canlı denendi).
+- **Kilit sayacı yalnızca canlı kodu sayar (`OtpService.VerifyAsync` sırası):** kilit denetimi (telefon ve telefon+ağ) → telefonun son kodunu oku → kod yok / kullanılmış / süresi dolmuş / toplam
+  hakkı (15) bitmiş ya da altı hane değilse `InvalidCode()` (hiçbir sayaca DOKUNMADAN) → bu ağın bu koddaki hakkı (`otp.try`, 5) → `otp.verify` kotası (429) → kodun toplam hakkından atomik ayırma →
+  yalnızca hak gerçekten ayrıldıysa `RegisterFailureAsync` (ağ kilidi 10, telefon kilidi 30). Aksi halde kimse SMS harcamadan, yalnızca yanlış kod göndererek başka birinin numarasını kilitleyip
+  sahibinin kod istemesini engelleyebilirdi (`OtpVerifyWithoutChallengeTests`, `OtpVerifyLimitTests`).
+- **Kayıt:** kullanıcı + profil tek işlemde; istemcinin `staffRole` alanı yok sayılır; yönetici yalnızca `Admin:Phones` ile (denetim kaydıyla).
+  İl/ilçe sunucuda gömülüdür (`TurkeyLocations`, 81 il / 973 ilçe; `TurkeyLocationsTests` Dart dosyasıyla karşılaştırır). Ad alanlarında telefon yasak.
+- **Hesap silme (KVKK):** ilan, favori, bildirim, anahtar ve dosyalar silinir; kullanıcı satırı anonimleştirilir (telefon serbest kalır), denetim kaydı kişisel veri içermez.
+- **Dosya:** yalnızca JPEG/PNG (içerikten tanınır), 5 MB, üst veri temizlenir (yön korunur), rastgele Guid adı, `/uploads/{ad}`.
+  Adres `PublicBaseUrl`'den üretilir, yoksa istek ana bilgisayarından. Başka modüller görsel adresi için `IUploadedImages.ResolveAsync` kullanır
+  (yalnızca bizim adreslerimizi kabul eder). Yöneticiye özel `GET /api/admin/sms-usage` kişisel veri içermez; SMS sayaçları ayrıca `Sms:UsageLogIntervalMinutes`'te bir Information olarak günlüğe yazılır.
+
+### İlanlar özelliğinin kuralları (Features/Listings)
+
+- **Tek doğrulayıcı, tek içerik kaydı:** `ListingValidator.Validate(request, today)` -> `ListingContent` (temizlenmiş içerik; sahip, onay durumu ve tarihler yoktur).
+  `ListingContent.ApplyTo(listing)` varlığa yazar ve `SearchText`/`TimeBand`/türetilmiş sütunları üretir. Tohum verisi ve başka kod ilanı bu yoldan kurmalı.
+  İstemcinin gönderdiği `moderation`, `status`, `publishedAt`, `expiresAt`, `isFeatured`, `ownerId`, `reviewed*` alanları DTO'da yoktur: yok sayılır (oluşturma ve PUT).
+- **Yanıt:** `ListingMapper.ToResponse(listing, includeReview)`: README örneğiyle anahtar sırası dahil birebir (`ListingContractTests` README'yi okur). `details` jsonb'dir;
+  PostgreSQL anahtar sırasını değiştirdiği için `DetailsCanonical` ile istemci sırasında (type, vehicleType, ...) yazılır ve içerik karşılaştırması bununla yapılır.
+  `reviewedAt`/`reviewedByName` yalnızca ilan sahibine ve yetkililere gösterilir (karar veren yetkilinin adı herkese açık değildir). Telefon HİÇBİR ilan yanıtında yoktur.
+- **Görünürlük:** `ListingLifecycle.Public(now)` (onaylı + yayında + süresi dolmamış + sahibi etkin) liste, arama ve firma ilanlarının tek tanımıdır. Detay onaylı ilanı herkese
+  (süresi dolmuş/kaldırılmış da, favoriler için), onaysız ilanı yalnızca sahibine ve yetkililere verir (diğerlerine 404). Sahibi olmayan kişi onaylı ilanda 403, onaysızda 404 alır.
+- **Sıra:** liste ve arama en yeni yayınlanan önce (`publishedAt` azalan; `NewestFirst`). "Öne çıkanlar" yalnızca süzgeçtir, sırayı değiştirmez (istemci mock'u böyle).
+- **Yaşam döngüsü:** yeni ilan `pending` (yönetici: `approved`, 14 gün); içerik değişirse `pending`, karar bilgisi silinir, `submittedAt` yenilenir; içerik aynıysa (reddedilmemişse) hiçbir şey olmaz;
+  `renew` yalnızca onaylıda (aksi 409 `invalid_state`) süreyi şimdi + 14 gün yapar, aktif değilse `publishedAt = şimdi` (günde en çok bir kez). "Açık" ilan = yayında ve (onay bekleyen ya da onaylı + süresi dolmamış).
+- **Eşzamanlılık:** ilan yazan işlemler kullanıcı başına `pg_advisory_xact_lock` altında sıralanır (açık ilan sınırı ve kopya kontrolü aşılamaz); telefon açma (kullanıcı, ilan) çifti için,
+  favori ekleme kullanıcı için kilitlenir. Şikâyet bir kullanıcı/ilan için tek satırdır (kısmi benzersiz indeks); tekrarı sessizce 204.
+- **Telefon açma:** `GET /api/listings/{id}/contact` yalnızca onaylı + yayındaki ilan için (aksi 404), sahibi paylaşmıyorsa (ikisi de kapalı) 403 `forbidden`, kendi ilanı sınırsız.
+  `ContactRevealGuard` iki aşamalıdır: önce bütün sayaçlar OKUNUR (reddedilen istek hiçbir kota tüketmez, saatlik/günlük hak dakikalık retle erimez), sonra tüketilir ve
+  "bu ilan bugün açıldı" işareti (kullanıcı+ilan HMAC özeti; ham çift saklanmaz) konur. Yeni açmada sahibine `contactReceived` bildirimi gider (okunmamış varken yenisi eklenmez; bakan kimliği yok).
+  Yanıt `Cache-Control: no-store`.
+- **Arama:** SQL'de tek sorgu; kurallar `SearchFilter.matches` ile aynı (tür, il/ilçe kapsamı, araç, kapasite, saat bandı, deneyim, yeni, ücret kesişimi). Metin: `SearchText` (başlık, tür etiketi,
+  bölgeler, not, açıklama, araç etiketi) + `OwnerSearch` (katlanmış sahip adı), her kelime AND, Türkçe harf/büyük-küçük duyarsız, `\ % _` kaçışlı LIKE. `OwnerSearch` ad değişince `ListingOwnerSync` ile güncellenir.
+- **Hata kodları (yeni):** `duplicate_listing` (409), `limit_reached` (409). Günlük kota aşımı 429 `rate_limited` + `Retry-After`.
+
+### Demo veri özelliğinin kuralları (Features/Demo)
+
+- **Yalnızca geliştirme:** `Seed:Demo=true` (`DemoOptions`). `DemoOptionsValidator` Production/Staging'de açılışı durdurur (`IsRelaxed()` değilse). Sabit OTP kodu `Auth:FixedOtpCode` ayarındandır, tohumlayıcı kod üretmez.
+- **Nerede çalışır:** `Program.cs` içinde `InitializeServisIlanAsync` (doğrulama + migration) SONRASINDA `SeedDemoDataAsync()`; arka plan hizmeti değil, böylece ilk istekle yarışmaz. `WebApplicationFactory` de bunu çalıştırır.
+- **Veri:** `lib/repositories/mock/mock_seed.dart` ile aynı 12 hesap ve 20 ilan (`DemoSeeder`); testler başlık/telefon/ad eşitliğini Dart dosyasından okuyarak sınar. İlanlar gerçek yoldan kurulur
+  (`ListingValidator.Validate` → `ListingContent.ApplyTo` → `ListingLifecycle.Approve`); bildirimler `INotificationService.Create` + `NotificationMessages` ile (çağıran kaydeder).
+- **Tekrarlanabilir:** kimlikler `DemoIds.For(anahtar)` ile belirlenimci (SHA-256'dan Guid); varolan hesap telefonla eşleşir ve değiştirilmez; yeniden çalıştırma hiçbir şey eklemez. Onaylı ilanların tarihi
+  `TimeProvider` saatine göre ileri sarılır (liste hep dolu kalsın); bekleyen ve reddedilmiş ilanlara dokunulmaz.
+
+### Onay ve bildirim özelliğinin kuralları (Features/Moderation)
+
+- **Kuyruk:** onay bekleyen + yayında + sahibi etkin + sahibi karar verenden başka (kendi ilanını görmez). `GET .../listings?status=pending` en eskiden yeniye, en çok 200; `count` aynı kapsamdadır.
+  Yalnızca `pending` (ya da boş) kabul edilir, başka değer 400 `validation_error`.
+- **Karar:** `ModerationService.Approve/Reject` tek işlemde ilanı, sahibe bildirimi ve denetim kaydını (`listing.approve`/`listing.reject`) yazar. Sıra: 404 → kendi ilanı 403 `forbidden`
+  → beklemede değil 409 `invalid_state` → (yetkilinin gördüğü sürüm eskiyse: istemcinin `submittedAt` değeri, göndermiyorsa ilan detayını son açtığı andaki sürüm; `review_sightings`) 409 `conflict`. `xmin` eşzamanlılık belirteci sayesinde aynı anda iki karardan biri kazanır, diğeri 409 alır;
+  sahibi ilanı karar sırasında silerse bildirimin yabancı anahtarı patlar ve bu da 404'e çevrilir. Red sebebi kırpılır, 5-300 karakter, telefon içeremez (`invalid_reason`). Denetim kaydında telefon yoktur.
+- **Bildirimler:** her yazan kod `INotificationService.Create(...)` kullanır (kaydetmez: çağıranın `SaveChanges`'ine katılır, böylece karar ve bildirim aynı işlemdedir). Metinler `NotificationMessages`'ta tek yerde (mock ile aynı).
+  `GET /api/notifications` en yeni önce, en çok `Notifications:ListMax` (100); başkasının bildirimi 404; `read-all` listelenen 100 ile sınırlı değildir, kullanıcının tüm okunmamışlarını kapatır.
+- **Süresi dolmak üzere:** `ExpiryNotificationJob` (arka plan hizmeti `ExpiryNotificationService`, `Maintenance:Enabled` ile açılır) yayındaki ilanın bitişine `ExpiryLeadHours` (48) kalınca sahibine tur başına BİR bildirim yazar.
+  Tur = `ExpiresAt - 14 gün` sonrası; yenileme yeni tur başlatır. İş `pg_advisory_xact_lock` altında, `ExpiryBatchSize`'lık gruplarla çalışır (çoklu örnekte kopya yazılmaz). Bildirimler `RetentionDays` (120; 0 = hiç silme) sonra silinir.
+  Saat `TimeProvider`'dandır: testte `factory.Clock` ile ilerletilip `factory.RunExpiryJobAsync()` ile elle çalıştırılır.
+- **Yönetici uçları (`Admin` ilkesi):** `moderators` (yöneticiler önce, sonra Türkçe ada göre; telefon maskesiz), `users?query=` (en çok 20; telefon biçimleri `5xx`, `05xx`, `+90 5xx`, parça ya da ad/firma adı parçası;
+  Türkçe harf ve büyük-küçük duyarsız, `% _ \` düz metin; engelli/silinmiş görünmez), `PUT users/{id}/moderator`. Arama telefon numarasını maskesiz verdiği için yönetici başına saatlik kota vardır
+  (`Abuse:Moderation:AdminSearchPerHour`, 300; yalnızca gerçek aramalar sayılır; aşımda 429 + `Retry-After`) ve sorgu en çok `AdminSearchQueryMaxLength` (100) karakterdir.
+- **Yetki verme:** rol her istekte veritabanından okunur, bu yüzden mevcut oturum anahtarlarıyla anında geçerli olur (yeniden giriş gerekmez). Kullanıcı başına `staff.role:{id}` danışma kilidi + koşullu `ExecuteUpdate`
+  (arada silinen hesaba yetki yazılmaz). Aynı rolü yeniden vermek hiçbir şey yapmaz (bildirim ve denetim kaydı yok). Yönetici hesabı 403, bilinmeyen/silinmiş 404, engelli hesaba yetki verme 409 `invalid_state` (almak serbest).
+
+## Yapılandırma
+
+Ortam değişkeni çift alt çizgiyle (`Auth__Secret`, `ConnectionStrings__Default`, `Admin__Phones__0`, `Abuse__Sms__PhonePerHour`). Gerçek sır kodda/depoda yok.
+Açılışta doğrulanır, hata varsa **uygulama açılmaz** (Production/Staging sıkıdır; Development/Testing gevşek): sır >= 32 karakter ve `dev-` ile başlamaz,
+`Auth:FixedOtpCode` yalnızca Development/Testing, `ReviewAccounts` yöneticilerle çakışamaz, `Sms:Provider=verimor` kimlik bilgisi ister, bağlantı parolası
+>= 12 karakter ve `dev` ile başlamaz, `PublicBaseUrl` https. Seçenekler geç bağlanır (`IOptions`); testlerde `UseSetting` ile değiştirilebilir.
+
+## Testler
+
+`dotnet test ServisIlan.slnx` (PostgreSQL gerekir: `localhost:54329` ya da `TEST_DB_CONNECTION`). Her test sınıfı kendi `test_<guid>` veritabanını açar, sonunda siler.
+
+- `ApiFactory` (gevşek: hız sınırı kapalı, SMS sınırları yüksek) · `StrictAbuseApiFactory` (gerçek SMS eşikleri) · `RateLimitApiFactory` (küçük HTTP sınırları)
+  · `ConfiguredApiFactory(ortam, ayar)` (yapılandırma testleri; `IClassFixture` yapılmaz) · `KestrelApiFactory` (gerçek Kestrel).
+- İlan testleri (`Listings/ListingTestSupport.cs`): `ListingsApiFactory` (ilan sınırları kapalı) · `TightListingsApiFactory` (açık ilan 3, günlük ilan 5/düzenleme 3/şikâyet 2, favori 3, liste ve arama tavanı 5) ·
+  `ContactLimitsApiFactory` (telefon açma dk 3/saat 5/gün 7, ağ dk 4/saat 6) · `BrowseLimitApiFactory` (HTTP `Browse` 3/dk). `factory.ActorAsync(rol)` / `CompanyAsync()` oturumlu kullanıcı + benzersiz IP'li istemci,
+  `ListingTestSupport.Request(tür)` istek gövdesi, `factory.SeedListingAsync(...)` ilanı gerçek doğrulayıcıyla doğrudan veritabanına yazar, `factory.StartFreshDay()` saati ertesi gün 09:00'a alır (pencere kenarı belirsizliği olmasın).
+- Onay testleri (`Moderation/ModerationTestSupport.cs`): `ModerationApiFactory` (ilan sınırları kapalı) · `AdminSearchLimitApiFactory` (yönetici araması saatte 3) · `SmallBatchApiFactory` (süre işi grup 2, saklama kapalı).
+  `ModeratorAsync/AdminAsync`, `PendingListingAsync`, `ApproveAsync/RejectAsync`, `NotificationsOfAsync/AuditOfAsync`, `RunExpiryJobAsync()`; `HeldTransaction` ayrı bağlantıda satır kilidi tutar (eşzamanlılık testleri için).
+- `factory.SeedUserAsync(role, staffRole, status, phone, name)` -> `(userId, token)`; `client.WithToken(token)`; `factory.AddTokenAsync(...)`;
+  `TestData.NewListing`, `NewPhone`; `factory.Clock` (`Advance/Set`), `factory.Sms` (`Sent`, `LastCodeFor`, `FailWith`); `PostJsonAsync`, `SendRawJsonAsync`, `ReadErrorAsync`.
+- `X-Test-Remote-Ip` doğrudan bağlanan adresi, `X-Forwarded-For` istemci adresini taklit eder (ağ anahtarını ayırmak için testte farklı IP kullanın).
+- Demo testleri (`Demo/DemoSeedTests.cs`): `DemoApiFactory` (`Seed:Demo=true`, `Auth:FixedOtpCode=123456`) · Dart mock verisiyle eşitlik · idempotentlik · tarih ileri sarma (ayrı fixture) · Production/Staging'de açılış hatası.
+  OTP kilidi: `Auth/OtpVerifyWithoutChallengeTests.cs` (`StrictAbuseApiFactory`; `abuse_blocks`/`usage_counters` sayıları mutlak değil FARKLA karşılaştırılır, sınıf veritabanını paylaşır).
+- `ProbeController` yalnızca testte yüklenir (`/probe/...`): hata, yetki, JSON, hız sınırı, `ISmsDispatcher` ve kota uçlarını HTTP hattında sınar.
+- `AuthFlowHelpers.LoginAsync` gerçek OTP akışıdır (Kimlik özelliği ile doğrulandı).
+- `StrictConfiguredApiFactory(ayar)` gerçek SMS eşikleriyle özel ayar verir; `Restart()` aynı veritabanı ve saatle yeni sunucu açar (sayaçların yeniden başlatmada korunduğunu sınar).
+  `factory.Logs` (`LogCapture`) günlük satırlarını yakalar (telefonun günlüğe düz yazılmadığını sınamak için).
+- Test paralelliği `AssemblyConfig.cs` ile 6 sınıfla sınırlıdır: her sınıf kendi veritabanını açtığı için sınırsız paralellik yerel PostgreSQL kapsayıcısında bağlantı zaman aşımına yol açıyordu.
+
+## Tuzaklar
+
+- `[property: Required]` record'larda 500 verir; kurucu parametresine yazın.
+- `appsettings.json` dizileri birleştirilir: üretimde `Admin__Phones__0` verirken dosyadaki dizi boş olmalı (boştur).
+- `Sms:Provider=console` üretimde SMS göndermez; yalnızca `Auth:ReviewAccounts` girebilir (açılışta uyarı).
+- İlk migration sırasında EF, henüz olmayan `__EFMigrationsHistory` için bir "fail" satırı günlüğe yazar; normaldir.
+- Günlük kotalar UTC gününe hizalıdır (Türkiye saatiyle 03:00'te sıfırlanır).
+- Veritabanında düz telefon yalnızca `users.phone` ve kısa ömürlü `otp_challenges.phone` içindedir.
+- Dart sözleşme testini yerel sunucuya karşı çalıştırırken tek IP'den onlarca hesap açıldığı için sınırlar gevşetilir (bkz. `server/README.md`). CI'da aynı ortam `.github/workflows/server.yml` `contract` işindedir.
+- PowerShell'de `$env:X=''` değişkeni SİLER; `appsettings.Development.json`'daki `FixedOtpCode` açık kalır. Sabit kodu kapatmak için `Auth__FixedOtpCode=' '` (tek boşluk) verin.
+- Docker imajı Debian tabanlıdır (alpine değil): Türkçe büyük/küçük harf ve sıralama için ICU gerekir. `appsettings.Development.json` imaja girmez (`.dockerignore`).
+- `TurkeyLocations` iki kısmi dosyada: statik alan başlatma sırası dosyalar arasında belirsizdir; veri bu yüzden `LoadRaw()` metodundan okunur (alan olarak bırakmayın, kayıt 500 verir).

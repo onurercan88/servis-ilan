@@ -1,0 +1,46 @@
+# Caddy: otomatik TLS (Let's Encrypt), güvenlik başlıkları ve istek gövdesi sınırı. API'ye yalnızca iç ağdan (api:8080) gider.
+# Alan adı ve e-posta ortam değişkeninden gelir ({$...}); docker-compose.yml .env'den aktarır.
+{
+	email {$ACME_EMAIL}
+	# Yönetim arayüzünü dışarı açma.
+	admin off
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Dış sınır: API kendi sınırlarını (JSON 1 MB, yükleme 5 MB + 64 KB) ayrıca uygular; bu, Caddy düzeyinde ucuz bir ilk kapıdır.
+	request_body {
+		max_size 6MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Gerçek istemci adresi: Caddy gelen X-Forwarded-For'u güvenmediği için yeniden yazar (istemci sahteleyemez);
+	# API yalnızca Proxy:KnownNetworks içindeki bu vekilden gelen başlığa güvenir.
+	handle {
+		reverse_proxy api:8080 {
+			health_uri /healthz
+			health_interval 15s
+			health_timeout 4s
+		}
+	}
+
+	# Erişim günlüğü: arama parametreleri (yönetici kullanıcı araması ad ya da telefon taşır) günlüğe yazılmaz.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri query {
+				replace query REDACTED
+				replace q REDACTED
+			}
+		}
+	}
+}

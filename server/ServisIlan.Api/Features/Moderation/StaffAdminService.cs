@@ -1,0 +1,215 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using ServisIlan.Api.Data;
+using ServisIlan.Api.Domain;
+using ServisIlan.Api.Features.Auth;
+using ServisIlan.Api.Infrastructure.Abuse;
+using ServisIlan.Api.Infrastructure.Audit;
+using ServisIlan.Api.Infrastructure.Auth;
+using ServisIlan.Api.Infrastructure.Errors;
+using ServisIlan.Api.Infrastructure.Text;
+
+namespace ServisIlan.Api.Features.Moderation;
+
+/// <summary>
+/// Yönetici işlemleri: yetkilileri listele, kullanıcı ara, moderatör yetkisi ver/al. Kurallar istemci mock'uyla
+/// (mock_moderation_repository.dart) ve README ile aynıdır. Yönetici yetkisi uygulamadan verilmez ya da alınmaz
+/// (yalnızca Admin:Phones). Rol her istekte veritabanından okunduğu için yetki değişikliği mevcut oturumlarda HEMEN etkilidir.
+/// </summary>
+public sealed partial class StaffAdminService(
+    AppDbContext db,
+    ICurrentUser current,
+    TimeProvider clock,
+    INotificationService notifications,
+    IQuotaCounter quota,
+    Paging paging,
+    IOptions<ModerationLimitsOptions> limits)
+{
+    /// <summary>Arama sonucu üst sınırı (istemci mock'u: 20).</summary>
+    public const int SearchLimit = 20;
+
+    // Dart searchKey ile aynı katlama, SQL'de: İ I ı -> i, Türkçe harfler -> ASCII, kalan büyük harf lower() ile.
+    // (PostgreSQL lower('İ') yerel ayara bağlıdır; translate ile güvenceye alınır.)
+    private const string FoldFrom = "İIıÇçĞğÖöŞşÜüÂâÎîÛû";
+    private const string FoldTo = "iiiccggoossuuaaiiuu";
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
+    // ---- Yetkililer ----------------------------------------------------------------------------------------------------
+
+    /// <summary>Önce yöneticiler, sonra moderatörler (ada göre, Türkçe sıra). Telefon MASKESİZ: yalnızca yöneticiye açık uçtur. Engelli yetkili de görünür (yetkisi alınabilsin).</summary>
+    public async Task<List<UserResponse>> ModeratorsAsync(CancellationToken cancellationToken)
+    {
+        RequireAdmin();
+        var users = await db.Users.AsNoTracking()
+            .Where(u => u.StaffRole != StaffRole.None && u.Status != UserStatus.Deleted)
+            .Take(paging.Clamp(int.MaxValue))
+            .ToListAsync(cancellationToken);
+
+        return users
+            .OrderBy(u => u.StaffRole == StaffRole.Admin ? 0 : 1)
+            .ThenBy(u => u.FullName, Comparer<string>.Create(TurkishText.Compare))
+            .ThenBy(u => u.Id)
+            .Select(u => AccountMapper.ToResponse(u).User)
+            .ToList();
+    }
+
+    // ---- Kullanıcı arama -----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Telefon rakamlarıyla (başında 0 ya da +90 olabilir) ya da ad / firma adı parçasıyla en çok 20 hesap. Harf içeren metin ad aramasıdır
+    /// (Türkçe harf ve büyük-küçük duyarsız); yalnızca rakam/işaret içeren metin telefon parçasıdır. Yalnızca etkin hesaplar.
+    /// Joker karakterler (% _ \) metin olarak aranır. Saatlik arama kotası vardır (telefonlar maskesiz döner).
+    /// </summary>
+    public async Task<List<AccountResponse>> SearchUsersAsync(string? query, CancellationToken cancellationToken)
+    {
+        var adminId = RequireAdmin();
+        var text = Whitespace().Replace((query ?? string.Empty).Trim(), " ");
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
+        if (text.Length > limits.Value.AdminSearchQueryMaxLength)
+        {
+            throw ApiException.Validation($"Arama metni en fazla {limits.Value.AdminSearchQueryMaxLength} karakter olabilir.");
+        }
+
+        var byName = text.Any(char.IsLetter);
+        var digits = byName ? string.Empty : PhoneDigits(text);
+        if (!byName && digits.Length == 0)
+        {
+            return [];
+        }
+
+        // Kota yalnızca gerçek bir arama yapılacaksa tüketilir (boş/anlamsız sorgu veritabanına gitmez, hak yemez).
+        var allowed = await quota.TryConsumeAsync("admin.user_search", adminId.ToString("N"), TimeSpan.FromHours(1), limits.Value.AdminSearchPerHour, cancellationToken);
+        if (!allowed.Allowed)
+        {
+            throw ApiException.RateLimited(allowed.RetryAfter, "Çok fazla arama yaptınız. Biraz sonra tekrar deneyin.");
+        }
+
+        var ids = byName
+            ? await FindIdsByNameAsync(TurkishText.Fold(text), cancellationToken)
+            : await db.Users.AsNoTracking()
+                .Where(u => u.Status == UserStatus.Active && u.Phone.Contains(digits))
+                .OrderBy(u => u.FullName).ThenBy(u => u.Id)
+                .Select(u => u.Id)
+                .Take(SearchLimit)
+                .ToListAsync(cancellationToken);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var users = await db.Users.AsNoTracking().WithProfile().Where(u => ids.Contains(u.Id)).ToListAsync(cancellationToken);
+        return users
+            .OrderBy(u => u.FullName, Comparer<string>.Create(TurkishText.Compare))
+            .ThenBy(u => u.Id)
+            .Select(AccountMapper.ToResponse)
+            .ToList();
+    }
+
+    private async Task<List<Guid>> FindIdsByNameAsync(string foldedQuery, CancellationToken cancellationToken)
+    {
+        var pattern = "%" + foldedQuery.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+        return await db.Database.SqlQuery<Guid>($"""
+            SELECT u.id AS "Value"
+            FROM users u
+            WHERE u.status = 'active'
+              AND lower(translate(u.full_name || ' ' || COALESCE((SELECT c.name FROM companies c WHERE c.user_id = u.id), ''), {FoldFrom}, {FoldTo})) LIKE {pattern} ESCAPE '\'
+            ORDER BY lower(translate(u.full_name, {FoldFrom}, {FoldTo})), u.id
+            LIMIT {SearchLimit}
+            """).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Telefon parçası: yalnızca rakamlar. Kayıtlı numara 5XXXXXXXXX'tir; başındaki 0 / +90 / 0090 atılır
+    /// (istemci mock'u: 11 haneden uzun ve 90 ile başlayan, sonra baştaki 0; "+90" ve "0090" açıkça yazılmışsa kısa parçada da atılır).
+    /// </summary>
+    private static string PhoneDigits(string text)
+    {
+        var digits = new string(text.Where(char.IsAsciiDigit).ToArray());
+        if (digits.StartsWith("0090", StringComparison.Ordinal))
+        {
+            digits = digits[4..];
+        }
+        else if (digits.StartsWith("90", StringComparison.Ordinal) && (digits.Length > 10 || text.TrimStart().StartsWith('+')))
+        {
+            digits = digits[2..];
+        }
+
+        return digits.StartsWith('0') ? digits[1..] : digits;
+    }
+
+    // ---- Moderatör yetkisi ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Yetki ver (enabled=true) ya da al. Zaten o roldeki kullanıcıya hiçbir şey yapılmaz (bildirim, denetim kaydı yok); yönetici hesabında 403,
+    /// olmayan/silinmiş kullanıcıda 404, engelli hesaba yetki verilemez (409; engel kalkınca sessizce yetkili olmasın). Aynı kullanıcı için eşzamanlı
+    /// iki istek advisory kilitle sıralanır: çift bildirim ya da yarım durum oluşmaz. Rol/yetki + bildirim + denetim tek işlemdedir.
+    /// </summary>
+    public async Task<UserResponse> SetModeratorAsync(Guid userId, SetModeratorRequest? request, CancellationToken cancellationToken)
+    {
+        var adminId = RequireAdmin();
+        var enabled = request?.Enabled ?? throw ApiException.Validation("\"enabled\" alanı zorunlu (true ya da false).");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var lockKey = $"staff.role:{userId:N}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
+
+        var target = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.Status != UserStatus.Deleted, cancellationToken)
+            ?? throw ApiException.NotFound("Kullanıcı bulunamadı.");
+        if (target.StaffRole == StaffRole.Admin)
+        {
+            throw ApiException.Forbidden("Yönetici hesabında yetki değişikliği yapılamaz.");
+        }
+
+        var role = enabled ? StaffRole.Moderator : StaffRole.None;
+        if (target.StaffRole == role)
+        {
+            return AccountMapper.ToResponse(target).User;
+        }
+
+        if (enabled && target.Status != UserStatus.Active)
+        {
+            throw ApiException.Conflict(ErrorCodes.InvalidState, "Engellenmiş bir hesaba yetki verilemez.");
+        }
+
+        // Koşullu güncelleme: kullanıcı bu arada hesabını sildiyse (anonimleştirme advisory kilidimizi bilmez) satır eşleşmez ve
+        // silinmiş hesaba yetki yazılmaz. Rol de beklenen değerdeyse değişir.
+        var before = target.StaffRole;
+        var updated = await db.Users
+            .Where(u => u.Id == userId && u.Status != UserStatus.Deleted && u.StaffRole == before)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.StaffRole, role), cancellationToken);
+        if (updated == 0)
+        {
+            throw ApiException.NotFound("Kullanıcı bulunamadı.");
+        }
+
+        target.StaffRole = role;
+        notifications.Create(
+            target.Id,
+            NotificationType.StaffRoleChanged,
+            enabled ? NotificationMessages.ModeratorGrantedTitle : NotificationMessages.ModeratorRevokedTitle,
+            enabled ? NotificationMessages.ModeratorGrantedBody : NotificationMessages.ModeratorRevokedBody);
+        // Telefon ve ad YAZILMAZ: yalnızca kimlikler ve rol değişimi.
+        db.Audit(clock, adminId, "user.staff_role_changed", "user", target.Id, new { from = before, to = role });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return AccountMapper.ToResponse(target).User;
+    }
+
+    private Guid RequireAdmin()
+    {
+        if (!current.IsAdmin)
+        {
+            throw ApiException.Forbidden();
+        }
+
+        return current.RequiredUserId;
+    }
+}

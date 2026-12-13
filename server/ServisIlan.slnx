@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ServisIlan.Api.Tests/ServisIlan.Api.Tests.csproj" />
+  <Project Path="ServisIlan.Api/ServisIlan.Api.csproj" />
+</Solution>

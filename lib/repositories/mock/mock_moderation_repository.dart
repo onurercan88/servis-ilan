@@ -54,7 +54,11 @@ class MockModerationRepository implements ModerationRepository {
   Future<int> pendingCount() => db.run(() => _queue(_moderator()).length);
 
   /// Karar verilebilecek ilanı döner; değilse anlamlı hata fırlatır.
-  Listing _reviewable(String listingId, Account reviewer) {
+  Listing _reviewable(
+    String listingId,
+    Account reviewer,
+    DateTime? submittedAt,
+  ) {
     final listing = db.listings[listingId];
     if (listing == null) {
       throw const AppException('İlan bulunamadı.', code: 'not_found');
@@ -69,6 +73,13 @@ class MockModerationRepository implements ModerationRepository {
       throw const AppException(
         'Bu ilan zaten değerlendirildi.',
         code: 'invalid_state',
+      );
+    }
+    if (submittedAt != null &&
+        !submittedAt.isAtSameMomentAs(listing.submittedAt)) {
+      throw const AppException(
+        'İlan siz incelerken güncellendi. Lütfen ilanı yeniden inceleyin.',
+        code: 'conflict',
       );
     }
     return listing;
@@ -95,32 +106,37 @@ class MockModerationRepository implements ModerationRepository {
   }
 
   @override
-  Future<Listing> approve(String listingId) => db.write(() {
-    final reviewer = _moderator();
-    final listing = _reviewable(listingId, reviewer);
-    final approved = db.listings[listingId] = approvedAt(
-      listing,
-      db.clock(),
-      reviewer: reviewer.user.publicName,
-    );
-    _notifyOwner(
-      approved,
-      NotificationType.listingApproved,
-      'İlanınız onaylandı',
-      '“${approved.title}” ilanınız yayına alındı. '
-          '${AppConfig.listingLifetime.inDays} gün görünecek.',
-    );
-    return approved;
-  });
+  Future<Listing> approve(String listingId, {DateTime? submittedAt}) =>
+      db.write(() {
+        final reviewer = _moderator();
+        final listing = _reviewable(listingId, reviewer, submittedAt);
+        final approved = db.listings[listingId] = approvedAt(
+          listing,
+          db.clock(),
+          reviewer: reviewer.user.publicName,
+        );
+        _notifyOwner(
+          approved,
+          NotificationType.listingApproved,
+          'İlanınız onaylandı',
+          '“${approved.title}” ilanınız yayına alındı. '
+              '${AppConfig.listingLifetime.inDays} gün görünecek.',
+        );
+        return approved;
+      });
 
   @override
-  Future<Listing> reject(String listingId, String reason) => db.write(() {
+  Future<Listing> reject(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  }) => db.write(() {
     final reviewer = _moderator();
     final problem = validateRejectionReason(reason);
     if (problem != null) {
       throw AppException(problem, code: 'invalid_reason');
     }
-    final listing = _reviewable(listingId, reviewer);
+    final listing = _reviewable(listingId, reviewer, submittedAt);
     final cleanReason = reason.trim();
     final rejected = db.listings[listingId] = listing.copyWith(
       moderation: ModerationStatus.rejected,

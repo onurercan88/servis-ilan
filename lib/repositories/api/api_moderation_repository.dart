@@ -26,18 +26,30 @@ class ApiModerationRepository implements ModerationRepository {
           .toInt();
 
   @override
-  Future<Listing> approve(String listingId) async => Listing.fromJson(
-    await api.post('/api/moderation/listings/$listingId/approve') as _Json,
-  );
-
-  @override
-  Future<Listing> reject(String listingId, String reason) async =>
+  Future<Listing> approve(String listingId, {DateTime? submittedAt}) async =>
       Listing.fromJson(
         await api.post(
-          '/api/moderation/listings/$listingId/reject',
-          data: {'reason': reason.trim()},
+          '/api/moderation/listings/$listingId/approve',
+          data: submittedAt == null
+              ? null
+              : {'submittedAt': submittedAt.toUtc().toIso8601String()},
         ) as _Json,
       );
+
+  @override
+  Future<Listing> reject(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  }) async => Listing.fromJson(
+    await api.post(
+      '/api/moderation/listings/$listingId/reject',
+      data: {
+        'reason': reason.trim(),
+        'submittedAt': ?submittedAt?.toUtc().toIso8601String(),
+      },
+    ) as _Json,
+  );
 
   @override
   Future<List<User>> moderators() async => [

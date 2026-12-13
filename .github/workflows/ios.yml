@@ -5,10 +5,10 @@ name: iOS derlemesi
 on:
   push:
     branches: [main]
-    # Android'e özel dosyalar pahalı macOS işini boşuna başlatmasın.
-    paths-ignore: ['**.md', '.github/workflows/android.yml', '.github/scripts/**']
+    # Android'e özel dosyalar ve yalnızca sunucu/sözleşme testi değişiklikleri (server.yml koşar) pahalı macOS işini boşuna başlatmasın.
+    paths-ignore: ['**.md', '.github/workflows/android.yml', '.github/scripts/**', 'server/**', 'test/contract/**']
   pull_request:
-    paths-ignore: ['**.md', '.github/workflows/android.yml', '.github/scripts/**']
+    paths-ignore: ['**.md', '.github/workflows/android.yml', '.github/scripts/**', 'server/**', 'test/contract/**']
   workflow_dispatch:
 
 permissions:

@@ -12,12 +12,19 @@ abstract class ModerationRepository {
   Future<int> pendingCount();
 
   /// İlanı onaylar; 14 günlük süre bu andan başlar ve sahibine bildirim gider.
-  /// Kendi ilanını onaylayamaz.
-  Future<Listing> approve(String listingId);
+  /// Kendi ilanını onaylayamaz. [submittedAt] yetkilinin ekranda gördüğü
+  /// gönderim zamanıdır: ilan bu arada yeniden gönderilmişse karar verilmez
+  /// (`conflict`).
+  Future<Listing> approve(String listingId, {DateTime? submittedAt});
 
   /// İlanı reddeder; [reason] zorunludur (kırpıldıktan sonra 5-300 karakter)
   /// ve sahibine bildirimle iletilir. Kendi ilanını reddedemez.
-  Future<Listing> reject(String listingId, String reason);
+  /// [submittedAt] için [approve] ile aynı kural geçerlidir.
+  Future<Listing> reject(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  });
 
   /// Yetkili hesaplar: yönetici(ler) önce, sonra moderatörler (ada göre).
   /// Yalnızca yönetici.

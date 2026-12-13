@@ -103,8 +103,21 @@ class ApiAuthRepository implements AuthRepository {
     return saved == null ? null : Account.fromJson(jsonDecode(saved) as _Json);
   }
 
+  /// Oturum sunucuda da iptal edilir. Sunucuya ulaşılamasa ya da anahtar zaten
+  /// geçersiz olsa da çıkış tamamlanır; kullanıcı ağ yüzünden beklemez.
   @override
-  Future<void> logout() => api.tokens.clear();
+  Future<void> logout() async {
+    try {
+      if (await api.tokens.read() != null) {
+        await api.post('/api/auth/logout').timeout(_logoutWait);
+      }
+    } catch (_) {
+      // Yerel anahtar her durumda silinir.
+    }
+    await api.tokens.clear();
+  }
+
+  static const _logoutWait = Duration(seconds: 3);
 }
 
 class ApiUserRepository implements UserRepository {

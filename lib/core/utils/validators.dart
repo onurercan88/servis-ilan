@@ -60,6 +60,18 @@ String? validateModelYear(String? value, DateTime now) {
       : null;
 }
 
+/// Aylık ücret üst sınırı (TL); sunucu da aynı sınırı uygular.
+const maxSalary = 1000000;
+
+/// Boş alan geçerlidir: ücret yazmak zorunlu değildir.
+String? validateSalaryAmount(String? value) {
+  final amount = int.tryParse(value ?? '');
+  if (amount == null) return null;
+  return amount < 1 || amount > maxSalary
+      ? '1 ile 1.000.000 TL arasında olmalı'
+      : null;
+}
+
 /// Red sebebinin (boşluklar kırpıldıktan sonra) uzunluk sınırları.
 const rejectionReasonMinLength = 5;
 const rejectionReasonMaxLength = 300;
