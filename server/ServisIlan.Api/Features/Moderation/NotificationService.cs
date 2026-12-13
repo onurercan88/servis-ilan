@@ -50,6 +50,7 @@ public static class NotificationMessages
 {
     public const string ApprovedTitle = "İlanınız onaylandı";
     public const string RejectedTitle = "İlanınız onaylanmadı";
+    public const string RemovedTitle = "İlanınız yayından kaldırıldı";
     public const string ExpiringTitle = "İlanınızın süresi dolmak üzere";
     public const string ModeratorGrantedTitle = "Moderatör yetkisi verildi";
     public const string ModeratorRevokedTitle = "Moderatör yetkiniz kaldırıldı";
@@ -67,6 +68,9 @@ public static class NotificationMessages
 
     public static string Rejected(string listingTitle, string reason) =>
         $"“{listingTitle}” ilanınız onaylanmadı. Sebep: {reason}";
+
+    public static string Removed(string listingTitle, string reason) =>
+        $"“{listingTitle}” ilanınız yayından kaldırıldı. Sebep: {reason}";
 
     public const string ModeratorGrantedBody =
         "Artık bekleyen ilanları onaylayabilir ya da reddedebilirsiniz. Hesabım ekranında Yönetim bölümü açıldı.";

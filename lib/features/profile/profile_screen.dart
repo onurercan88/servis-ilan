@@ -106,6 +106,9 @@ class ProfileScreen extends ConsumerWidget {
     final pending = account.canModerate
         ? ref.watch(pendingCountProvider)
         : null;
+    final reported = account.canModerate
+        ? ref.watch(reportedCountProvider)
+        : null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Hesabım')),
@@ -151,16 +154,38 @@ class ProfileScreen extends ConsumerWidget {
           if (account.canModerate) ...[
             const SectionHeader('Yönetim'),
             group([
-              _PendingTile(
+              _QueueTile(
+                icon: Icons.fact_check_outlined,
+                title: 'İlan onayları',
+                path: '/yonetim/onaylar',
                 count: pending?.value,
                 failed: pending?.hasError ?? false,
+                waiting: (count) => '$count ilan bekliyor',
+                empty: 'Bekleyen ilan yok',
+                badgeLabel: (count) => '$count bekleyen ilan',
               ),
-              if (account.isAdmin)
+              _QueueTile(
+                icon: Icons.flag_outlined,
+                title: 'Şikâyetler',
+                path: '/yonetim/sikayetler',
+                count: reported?.value,
+                failed: reported?.hasError ?? false,
+                waiting: (count) => '$count ilanda şikâyet var',
+                empty: 'Açık şikâyet yok',
+                badgeLabel: (count) => '$count şikâyetli ilan',
+              ),
+              if (account.isAdmin) ...[
                 item(
                   Icons.admin_panel_settings_outlined,
                   'Moderatörler',
                   '/yonetim/moderatorler',
                 ),
+                item(
+                  Icons.person_off_outlined,
+                  'Engellenen hesaplar',
+                  '/yonetim/engellenenler',
+                ),
+              ],
             ]),
           ] else
             const SizedBox(height: AppSpacing.lg),
@@ -189,6 +214,7 @@ class ProfileScreen extends ConsumerWidget {
           ]),
           group([
             item(Icons.favorite_border, 'Favorilerim', '/favorites'),
+            item(Icons.block, 'Engellediklerim', '/account/blocked'),
             item(
               Icons.notifications_outlined,
               'Bildirimlerim',
@@ -221,13 +247,32 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-/// "İlan onayları" satırı; bekleyen ilan sayısı rozet olarak görünür.
-class _PendingTile extends StatelessWidget {
-  const _PendingTile({required this.count, required this.failed});
+/// Yönetim kuyruğu satırı ("İlan onayları", "Şikâyetler"); bekleyen sayı rozet
+/// olarak görünür.
+class _QueueTile extends StatelessWidget {
+  const _QueueTile({
+    required this.icon,
+    required this.title,
+    required this.path,
+    required this.count,
+    required this.failed,
+    required this.waiting,
+    required this.empty,
+    required this.badgeLabel,
+  });
+
+  final IconData icon;
+  final String title;
+  final String path;
 
   /// Null: sayı henüz gelmedi ya da alınamadı.
   final int? count;
   final bool failed;
+  final String Function(int count) waiting;
+  final String empty;
+
+  /// Rozetin ekran okuyucu metni.
+  final String Function(int count) badgeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -236,15 +281,11 @@ class _PendingTile extends StatelessWidget {
     final summary = count == null
         ? (failed ? 'Sayı alınamadı' : null)
         : count > 0
-        ? '$count ilan bekliyor'
-        : 'Bekleyen ilan yok';
+        ? waiting(count)
+        : empty;
     return ListTile(
-      leading: const TonalIcon(
-        Icons.fact_check_outlined,
-        iconSize: 20,
-        padding: AppSpacing.sm,
-      ),
-      title: const Text('İlan onayları'),
+      leading: TonalIcon(icon, iconSize: 20, padding: AppSpacing.sm),
+      title: Text(title),
       // Büyük yazıda rozet başlığı sıkıştırmasın: bilgi alt satıra geçer.
       subtitle: large && summary != null ? Text(summary) : null,
       trailing: Row(
@@ -252,7 +293,7 @@ class _PendingTile extends StatelessWidget {
         children: [
           if (count != null && count > 0 && !large) ...[
             Semantics(
-              label: '$count bekleyen ilan',
+              label: badgeLabel(count),
               excludeSemantics: true,
               child: TonalLabel('$count', tone: context.tones.pending),
             ),
@@ -261,7 +302,7 @@ class _PendingTile extends StatelessWidget {
           const Icon(Icons.chevron_right),
         ],
       ),
-      onTap: () => context.push('/yonetim/onaylar'),
+      onTap: () => context.push(path),
     );
   }
 }

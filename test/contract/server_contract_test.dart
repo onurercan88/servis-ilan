@@ -52,6 +52,7 @@ void main() {
     group('(i) bildirimler', notificationTests);
     group('(j) yaşam döngüsü', lifecycleTests);
     group('(k) dosya yükleme', fileTests);
+    group('(l) kaldırma ve engelleme', blockingTests);
   }, skip: serverUrl.isEmpty ? _skipReason : null);
 }
 
@@ -2140,6 +2141,152 @@ void fileTests() {
         'GIF dosyası (yalnızca JPEG ve PNG kabul edilir)',
       )).code,
       isNot('network'),
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------
+// (l) Yayından kaldırma, şikâyet inceleme ve engelleme
+// ---------------------------------------------------------------------------
+
+void blockingTests() {
+  contractTest(
+    'moderatör yayındaki ilanı kaldırır; sahibine sebep bildirilir',
+    () async {
+      final tag = randomTag();
+      final owner = await newFirma(tag: tag);
+      final listing = await createAndApprove(owner, vehicleWantedInput(tag));
+      final moderator = await moderatorSession();
+      await expectCode(
+        owner.moderation.remove(listing.id, 'Geçerli bir sebep'),
+        'forbidden',
+      );
+
+      await expectCode(
+        moderator.moderation.remove(
+          listing.id,
+          'Geçerli bir sebep',
+          submittedAt: listing.submittedAt.subtract(const Duration(minutes: 5)),
+        ),
+        'conflict',
+      );
+      final removed = await moderator.moderation.remove(
+        listing.id,
+        'Yanıltıcı bilgi içeriyor',
+        submittedAt: listing.submittedAt,
+      );
+      expect(removed.moderation, ModerationStatus.rejected);
+      expect(removed.rejectionReason, 'Yanıltıcı bilgi içeriyor');
+      expect(await Session().listings.getById(listing.id), isNull);
+      expect(
+        idsOf(await Session().listings.latest()),
+        isNot(contains(listing.id)),
+      );
+
+      final notice = notificationsOf(
+        await owner.notifications.list(),
+        NotificationType.listingRejected,
+        listing.id,
+      ).single;
+      expect(notice.title, 'İlanınız yayından kaldırıldı');
+      expect(notice.body, contains('Yanıltıcı bilgi içeriyor'));
+
+      await expectCode(
+        moderator.moderation.remove(listing.id, 'Geçerli bir sebep'),
+        'invalid_state',
+      );
+    },
+  );
+
+  contractTest('yetkili şikâyeti görür ve kapatır', () async {
+    final tag = randomTag();
+    final owner = await newFirma(tag: tag);
+    final reporter = await newDriver();
+    final second = await newHostess();
+    final listing = await createAndApprove(owner, vehicleWantedInput(tag));
+    await reporter.listings.report(
+      listing.id,
+      ReportReason.fraud,
+      'Numara başka birine çıktı.',
+    );
+    await second.listings.report(listing.id, ReportReason.other, '');
+    await expectCode(owner.moderation.reports(), 'forbidden');
+
+    final moderator = await moderatorSession();
+    Future<ReportedListing?> row() async =>
+        (await moderator.moderation.reports())
+            .where((r) => r.listing.id == listing.id)
+            .firstOrNull;
+    final reported = (await row())!;
+    expect(reported.reportCount, 2);
+    expect(
+      reported.reports.map((r) => r.reason),
+      containsAll([ReportReason.fraud, ReportReason.other]),
+    );
+    expect(await moderator.moderation.reportedCount(), greaterThan(0));
+
+    await moderator.moderation.dismissReports(
+      listing.id,
+      until: reported.reports.first.createdAt,
+    );
+    expect(await row(), isNull);
+    expect(await Session().listings.getById(listing.id), isNotNull);
+  });
+
+  contractTest('yönetici hesabı engeller ve engeli kaldırır', () async {
+    final tag = randomTag();
+    final owner = await newFirma(tag: tag);
+    final listing = await createAndApprove(owner, vehicleWantedInput(tag));
+    final admin = await adminSession();
+    final moderator = await moderatorSession();
+    await expectCode(
+      moderator.moderation.setBlocked(owner.account.user.id, true),
+      'forbidden',
+    );
+
+    await admin.moderation.setBlocked(owner.account.user.id, true);
+    expect(
+      (await admin.moderation.blockedAccounts()).map((u) => u.id),
+      contains(owner.account.user.id),
+    );
+    expect(await Session().listings.getById(listing.id), isNull);
+    await expectCode(owner.listings.mine(), 'unauthorized');
+    await expectCode(Session().signIn(owner.phone), 'forbidden');
+
+    await admin.moderation.setBlocked(owner.account.user.id, false);
+    expect(await Session().listings.getById(listing.id), isNotNull);
+    expect(await Session().signIn(owner.phone), isNotNull);
+  });
+
+  contractTest('kullanıcı engeli yalnızca engelleyeni etkiler', () async {
+    final tag = randomTag();
+    final owner = await newFirma(tag: tag);
+    final viewer = await newDriver();
+    final listing = await createAndApprove(owner, vehicleWantedInput(tag));
+    await viewer.favorites.setFavorite(listing.id, isFavorite: true);
+
+    await viewer.blocks.block(listing.ownerId);
+    final blocked = (await viewer.blocks.blocked()).single;
+    expect(blocked.userId, listing.ownerId);
+    expect(blocked.name, listing.ownerName);
+    expect(idsOf(await viewer.listings.latest()), isNot(contains(listing.id)));
+    expect(
+      idsOf(await viewer.search.search(SearchFilter(query: tag))),
+      isNot(contains(listing.id)),
+    );
+    expect(await viewer.favorites.favorites(), isEmpty);
+    expect(await viewer.favorites.favoriteIds(), isEmpty);
+    expect(await viewer.listings.getById(listing.id), isNotNull);
+    expect(idsOf(await Session().listings.latest()), contains(listing.id));
+
+    await viewer.blocks.unblock(listing.ownerId);
+    expect(await viewer.blocks.blocked(), isEmpty);
+    expect(idsOf(await viewer.listings.latest()), contains(listing.id));
+    expect(idsOf(await viewer.favorites.favorites()), [listing.id]);
+
+    await expectCode(
+      viewer.blocks.block(viewer.account.user.id),
+      'validation_error',
     );
   });
 }

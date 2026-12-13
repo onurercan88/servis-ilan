@@ -11,7 +11,7 @@ Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: ver
 | Kontrol | Sonuç |
 | --- | --- |
 | `flutter analyze` | Sorun yok |
-| `flutter test` | 406 test geçti (49 sözleşme testi sunucu adresi verilmeden atlanır) |
+| `flutter test` | 430 test geçti (53 sözleşme testi sunucu adresi verilmeden atlanır) |
 | Web derlemesi | Son kodla (yeni tasarım ve inceleme düzeltmeleri dahil) derlendi; 390×844 ölçüsünde ana sayfa, arama ve filtre sayfası gözle incelendi (12 Aralık 2026, [Tasarım](#tasarım)). Alan, çip, rozet ve kart yerleşimi ayrıca gerçek Nunito ile çizilen görüntülerde açık ve koyu temada incelendi |
 | Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada". Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi, testle korundu ve düzeltmeli kodla alınan simülatör ve emülatör görüntülerinde (filtre sayfası ×2, red sebebi sayfası ×2) doğrulandı. Gerçek cihazda denenmedi |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
@@ -20,7 +20,7 @@ Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: ver
 | Android derlemesi (debug APK, release APK ve AAB) | Başarılı ([GitHub Actions](#android-doğrulaması-github-actions), 12 Aralık 2026, onay akışı, yeni tasarım ve yeni adla) |
 | Android emülatöründe ekran akışları | 17 akış testi Android 14 emülatöründe geçti (12 Aralık 2026), onay akışı akışları dahil; 81 ekran görüntüsü alındı ve incelendi, günlükte çökme yok |
 | Onay akışı ve yönetim paneli | Mock veride widget ve akış testleriyle, iOS simülatöründe ve Android emülatöründe akış testleriyle denendi (onay, red, yeniden gönderme, moderatör yetkisi). Yerel sunucuya karşı sözleşme testleriyle de denendi; gerçek cihazda ve yayındaki bir sunucuda denenmedi |
-| Sunucu (`server/`, .NET 10 + PostgreSQL) | 1086 sunucu testi geçti (yerel makine, 13 Aralık 2026). `test/contract` altındaki 49 Dart sözleşme testi, demo veriyle açılmış yerel sunucuya karşı 49/49 geçti. SMS kötüye kullanım korumaları (bekleme, telefon/ağ/genel sınırlar, kilit) canlı sunucuda gerçek eşiklerle denendi (21/21); bu denemede bulunan bir kilitleme açığı kapatıldı. GitHub'daki CI işi ([`server.yml`](.github/workflows/server.yml)), Docker imajı derlemesi, VPS kurulumu, gerçek SMS (Verimor) ve gerçek cihaz denenmedi. Ayrıntı: [server/README.md](server/README.md) |
+| Sunucu (`server/`, .NET 10 + PostgreSQL) | 1127 sunucu testi geçti (yerel makine, 13 Aralık 2026). `test/contract` altındaki 53 Dart sözleşme testi, demo veriyle açılmış yerel sunucuya karşı 53/53 geçti. SMS kötüye kullanım korumaları (bekleme, telefon/ağ/genel sınırlar, kilit) canlı sunucuda gerçek eşiklerle denendi (21/21); bu denemede bulunan bir kilitleme açığı kapatıldı. GitHub'daki CI işi ([`server.yml`](.github/workflows/server.yml)), Docker imajı derlemesi, VPS kurulumu, gerçek SMS (Verimor) ve gerçek cihaz denenmedi. Ayrıntı: [server/README.md](server/README.md) |
 | Gerçek cihaz, gerçek API | Denenmedi |
 
 Onay akışından önce Android emülatöründen alınan 39 ekran görüntüsü de gözle incelendi: bozuk yerleşim ya da taşma yok, açık/koyu tema ve büyük yazı doğru çiziliyor, günlükte çökme yok. İlk çalıştırmada iki görüntü (`16-ilan-kaldirildi`, `17-ilan-silindi`) Android'de bir kare geriden geliyordu (kapanan onay penceresi hâlâ görünüyordu); bu test aracının ekran yakalama gecikmesiydi, uygulama hatası değildi. Yakalamadan önce bir kare çizip kısa süre bekleyerek giderildi ve görüntülerde yeniden doğrulandı.
@@ -122,10 +122,10 @@ Giriş ekranındaki demo düğmeleri numarayı doldurur. Demo veride onay bekley
 - Ana sayfa: seçili il, bildirimler, arama, 6 kategori, yeni / bölgedeki / öne çıkan ilanlar
 - Üç adımlı ilan verme (tip → ayrıntılar → ön izleme), ile göre çoklu ilçe seçimi
 - Arama ve birbirini bozmayan filtreler; birden fazla ilçe birlikte aranabilir
-- İlan detayı: Ara, WhatsApp, favori, şikâyet; firma profili
-- Hesabım: profil, ilanlarım (düzenle, yayından kaldır, yeniden yayınla, uzat, sil; "Onay bekleyen" ve "Onaylanmayan" süzgeçleri), favoriler, bildirimler, ayarlar, yardım
+- İlan detayı: Ara, WhatsApp, favori, şikâyet, ilan sahibini engelleme; firma profili
+- Hesabım: profil, ilanlarım (düzenle, yayından kaldır, yeniden yayınla, uzat, sil; "Onay bekleyen" ve "Onaylanmayan" süzgeçleri), favoriler, engellediklerim, bildirimler, ayarlar, yardım
 - İlan onayı: yeni ilan önce incelenir; sahibi durumu ve red sebebini görür ([Onay akışı](#onay-akışı))
-- Yönetim (yalnızca yetkililere): İlan onayları (onayla / sebep yazarak reddet), Moderatörler (yönetici yetki verir ve alır)
+- Yönetim (yalnızca yetkililere): İlan onayları (onayla / sebep yazarak reddet), Şikâyetler (yayından kaldır ya da kapat), Moderatörler ve Engellenen hesaplar (yalnızca yönetici) ([Şikâyet, kaldırma ve engelleme](#şikâyet-kaldırma-ve-engelleme))
 - Yumuşak tasarım (Nunito yazı tipi), açık / koyu tema ve sistem yazı boyutu desteği ([Tasarım](#tasarım))
 
 İlanlar onaylandıktan sonra 14 gün yayında kalır; süre dolmadan veya dolduktan sonra uzatılabilir.
@@ -179,6 +179,13 @@ Görünüm sıcak, sakin ve yuvarlaktır (yumuşak tema). Tasarım yalnızca gö
 - **Red sebebi zorunludur** (kırpıldıktan sonra 5-300 karakter). Hazır sebepler (telefon numarası içeriyor, eksik ya da yanıltıcı bilgi, uygunsuz içerik, tekrar eden ilan, diğer) alanı doldurur, istenirse düzenlenir.
 - **Bildirimler** (uygulama içi; ayarlardan kapatılamaz): "İlanınız onaylandı" (“{başlık}” ilanınız yayına alındı. 14 gün görünecek.), "İlanınız onaylanmadı" (… Sebep: {sebep}; dokununca ilana gider), "Moderatör yetkisi verildi" ve "Moderatör yetkiniz kaldırıldı".
 - **Yetki kontrolü sunucuda yapılmalıdır.** Arayüz yetkisizlere Yönetim bölümünü göstermez ve yetkisiz adreslerde ana sayfaya yönlendirir, ama bu güvenlik sağlamaz. Mock bunu taklit eder; yetkisiz çağrı `forbidden` hatası verir.
+
+## Şikâyet, kaldırma ve engelleme
+
+- **Yayından kaldırma:** Yetkili (moderatör ya da yönetici), ilan detayındaki yetkili menüsünden ya da Şikâyetler listesinden yayındaki ilanı sebep yazarak kaldırır (sebep 5-300 karakter). İlan "Onaylanmadı" olur, listelerden çıkar, sahibine "İlanınız yayından kaldırıldı" bildirimi (sebebiyle) gider; sahibi düzenleyip yeniden onaya gönderebilir. Yetkili kendi ilanını bu yolla kaldıramaz.
+- **Şikâyetler:** Hesabım > Yönetim > Şikâyetler, açık şikâyeti olan onaylı ilanları (süresi dolmuş ya da sahibince çekilmiş olsa da: yeniden yayınlanabilir) en uzun süredir bekleyen önce gösterir: sebep, not, tarih ve sayı. Şikâyet edenin kimliği gösterilmez. Yetkili ilanı kaldırır ya da şikâyeti kapatır. Kapatılan şikâyeti aynı kişi aynı ilan için yeniden açamaz. İlan kaldırılınca (ya da reddedilince) açık şikâyetleri kapanır. Şikâyet ilanı kendiliğinden gizlemez.
+- **Hesap engeli (yalnızca yönetici):** İlan detayından bir hesap engellenir, Hesabım > Yönetim > Engellenen hesaplar'dan geri alınır. Engellenen hesabın oturumu kapanır, giriş yapamaz, ilanları görünmez, moderatör yetkisi alınır (engel kalkınca geri verilmez). Yönetici hesabı engellenemez.
+- **Kullanıcının kullanıcıyı engellemesi:** İlan detayındaki "Bu ilan sahibini engelle" ile. O kişinin ilanları engelleyene listelerde, aramada, firma sayfasında ve favorilerde görünmez; Hesabım > Engellediklerim'den geri alınır. **Tek yönlüdür:** engellenen kişi engelleyenin ilanlarını görmeye ve arayabilmeye devam eder, kendisine bildirim gitmez. Uygulama içi mesajlaşma olmadığı için iletişim telefon üzerindendir; uygulama gelen aramayı engellemez.
 
 ## Kullanılan paketler
 
@@ -254,7 +261,9 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 | İlan işlemleri | `POST /api/listings/{id}/unpublish` · `/renew` · `/reports` · `GET /api/listings/{id}/contact` |
 | Arama | `GET /api/search/listings` (`q`, `type`, `province`, `district`, `vehicleType`, `capacityMin`, `capacityMax`, `timeBand`, `experience`, `onlyNew`, `salaryMin`, `salaryMax`) |
 | Onay (moderatör ve yönetici) | `GET /api/moderation/listings?status=pending` (en eskiden yeniye) · `GET /api/moderation/count` → `{ "count": 3 }` · `POST /api/moderation/listings/{id}/approve` `{submittedAt}` · `POST /api/moderation/listings/{id}/reject` `{reason, submittedAt}` |
-| Yönetici | `GET /api/admin/moderators` · `GET /api/admin/users?query=` · `PUT /api/admin/users/{id}/moderator` `{enabled}` |
+| Kaldırma ve şikâyet (moderatör ve yönetici) | `POST /api/moderation/listings/{id}/remove` `{reason, submittedAt}` · `GET /api/moderation/reports` · `GET /api/moderation/reports/count` → `{ "count": 1 }` · `POST /api/moderation/listings/{id}/reports/dismiss` `{until}` |
+| Yönetici | `GET /api/admin/moderators` · `GET /api/admin/users?query=` · `PUT /api/admin/users/{id}/moderator` `{enabled}` · `GET /api/admin/users/blocked` · `PUT /api/admin/users/{id}/blocked` `{enabled}` |
+| Kullanıcı engeli | `GET /api/blocks` → `[{userId, name, blockedAt}]` · `PUT` / `DELETE /api/blocks/{userId}` |
 | Favoriler | `GET /api/favorites` · `GET /api/favorites/ids` · `PUT` / `DELETE /api/favorites/{id}` |
 | Bildirimler | `GET /api/notifications` · `POST /api/notifications/{id}/read` · `POST /api/notifications/read-all` |
 | Dosya | `POST /api/files` (multipart, alan adı `file`) → `{url}` |
@@ -271,6 +280,10 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - `submittedAt` yetkilinin ekranda gördüğü değerdir. İlan bu arada yeniden gönderilmişse sunucu `409` (`code: "conflict"`) döner; uygulama ilanı yeniler ve karar yeniden verilir.
 - Sınır yanıtları: çok sık istek `429` (`rate_limited`), SMS gönderilemiyor ya da genel SMS tavanı doldu `503` (`sms_unavailable`), açık ilan ya da favori sınırı `409` (`limit_reached`), aynı ilanın tekrarı `409` (`duplicate_listing`), kayıtlı numarayla üyelik `409` (`phone_taken`). Uygulama `message` metnini gösterir. Eşikler: [server/README.md](server/README.md#kötüye-kullanım-ve-maliyet-koruması).
 - `approve` ve `reject` güncel ilanı, `PUT .../moderator` güncel `User` nesnesini döndürür. `GET /api/admin/moderators` önce yöneticileri, sonra moderatörleri (ada göre) `User` olarak, telefon maskesiz döner. `GET /api/admin/users?query=` telefon rakamlarıyla (başında `0` ya da `+90` olabilir) ya da ad / firma adı parçasıyla en çok 20 `Account` döner; yöneticiler `staffRole` ile görünür. Zaten o roldeki kullanıcıya `PUT .../moderator` bir şey yapmaz ve bildirim göndermez; yönetici hesabında `403` verir.
+- `remove` güncel ilanı döndürür; yalnızca onaylı ilanda çalışır (aksi `409` `invalid_state`), kendi ilanında `403`. `submittedAt` onay ve reddeki gibidir: ilan bu arada yeniden gönderilmişse `409` (`conflict`).
+- `GET /api/moderation/reports` → `[{ listing, reportCount, reports: [{reason, note, createdAt}] }]`: en uzun süredir bekleyen şikâyeti olan ilan önce, ilan başına en yeni 20 şikâyet (`reportCount` hepsini sayar), şikâyet edenin kimliği yok. `dismiss` `204` döner; `until` verilirse (ekrandaki en yeni şikâyetin zamanı) sonradan gelen şikâyet açık kalır.
+- `PUT .../blocked` güncel `User` nesnesini döndürür; `GET .../users/blocked` `User` listesi döner.
+- `PUT` / `DELETE /api/blocks/{userId}` `204` döner ve tekrarlanabilir. Kendini engelleme `400`, olmayan kullanıcı `404`, en çok 500 engel (aşılırsa `409` `limit_reached`). `name`, ilanlarda görünen addır (firma adı ya da kısaltılmış ad).
 - Anlık (push) bildirim henüz yoktur; uygulama içi bildirim listesi hazırdır.
 
 ### Veri biçimi
@@ -339,7 +352,9 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - **Onaylanmamış ilan gizlidir.** `moderation` değeri `approved` olmayan ilan genel listelerde (`/api/listings`, arama, firma ilanları, öne çıkanlar) dönmez. `GET /api/listings/{id}` onaylanmamış ilanı yalnızca sahibine ve yetkililere verir, diğerlerine `404` döner; `/contact` onaylanmamış ilan için `404` verir. `GET /api/listings/mine` her durumu içerir.
 - **Yaşam döngüsü:** Yeni ilan `pending` başlar (sahibi yönetici ise doğrudan `approved`). İçerik değişince `PUT` ilanı `pending` yapar, `rejectionReason` ve `reviewedAt` temizlenir, `submittedAt` güncellenir. İstemcinin gönderdiği `moderation`, `publishedAt`, `expiresAt` yok sayılır. `renew` ve yeniden yayınlama yalnızca `approved` ilanda çalışır (aksi `409`).
 - **Karar:** `approve` ilanı yalnızca `pending` iken kabul eder (aksi `409`) ve `publishedAt = şimdi`, `expiresAt = şimdi + 14 gün` yazar. `reject` sebebi kırpıp 5-300 karakter arasında doğrular. Yetkili kendi ilanına karar veremez (`403`). Karar, sahibine bildirimle (metinler [Onay akışı](#onay-akışı) bölümünde) aynı işlemde kaydedilir.
-- Her karar ve yetki değişikliği denetim kaydına yazılmalıdır (kim, ne zaman, hangi ilan ya da kullanıcı).
+- **Kaldırma ve şikâyet** uçları yalnızca moderatör ve yöneticiye, **hesap engeli** yalnızca yöneticiye açıktır. Engellenen hesabın anahtarları iptal edilir, ilanları genel listelerde ve detayda (sahibi ve yetkililer dışında) görünmez, SMS kodu gönderilmez.
+- **Kullanıcı engeli** sunucuda süzülür: oturumlu isteklerde `/api/listings`, arama, firma ilanları ve favoriler engellenen kişinin ilanlarını döndürmez. İlan detayı ve `/contact` etkilenmez (engel tek yönlüdür). Hesap silinince iki yöndeki engel kayıtları silinir.
+- Her karar, kaldırma, şikâyet kapatma, engel ve yetki değişikliği denetim kaydına yazılmalıdır (kim, ne zaman, hangi ilan ya da kullanıcı).
 
 ## Gizlilik ve KVKK
 
@@ -448,7 +463,7 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [ ] Marka simgesi: şu anki simge (iOS, Android ve web) kodla çizilmiş sade bir servis minibüsü; kurumsal bir kimlik varsa tasarımcıdan alınmalı
 - [ ] Gerçek SMS: Verimor onayı, sunucuda kod üretme ve gönderme, App Store inceleme hesabı için sabit kod; sahte kod (123456) kaldırılmadan mağazaya çıkılmaz ([Sonraki işler](#sonraki-işler-plan), [SMS sağlayıcı seçimi](#sms-sağlayıcı-seçimi))
 - [ ] API adresi, push bildirim
-- [ ] Kullanıcı engelleme ve yayındaki ilanı kaldırma: App Store, kullanıcı içeriği olan uygulamalarda şikâyetin yanında bunu da bekler (kural 1.2). Şu an yetkili onaylanmış bir ilanı kaldıramaz, şikâyetleri göremez ve kullanıcı engelleyemez
+- [x] App Store kural 1.2 için moderasyon: yetkili yayındaki ilanı kaldırabiliyor ve şikâyetleri görüyor, yönetici hesap engelliyor, kullanıcı başka kullanıcıyı engelliyor ([Şikâyet, kaldırma ve engelleme](#şikâyet-kaldırma-ve-engelleme)). Kuralın beklediği yayımlanmış iletişim bilgisi için aşağıdaki destek e-postası maddesi hâlâ açık. Mağaza incelemesinden geçmiş değil
 - [ ] İl / ilçe listesini resmî kaynakla karşılaştırma (81 il, 973 ilçe)
 
 ## Kapsam dışı (ilk sürüm)

@@ -12,6 +12,7 @@ namespace ServisIlan.Api.Features.Listings;
 /// Favoriler (oturum sahibine özel). Listede yalnızca onaylı ilanlar görünür; süresi dolmuş ya da yayından kalkmış ilan
 /// listede KALIR (istemci "yayında değil" durumunu gösterir). Onaylanmayan ya da silinen ilan ile sahibi askıya alınmış
 /// (ya da silinmiş) ilan listeden düşer: detayda 404 olan ilan favoride de görünmez. Kayıt silinmez; sahibi açılınca geri gelir.
+/// Kullanıcının engellediği kişinin ilanı da listede görünmez (engel kalkınca geri gelir).
 /// Ekleme ve çıkarma eşgüçlüdür: tekrar çağrı hata değil başarıdır.
 /// </summary>
 public sealed class FavoritesService(
@@ -24,8 +25,7 @@ public sealed class FavoritesService(
     {
         var userId = current.RequiredUserId;
         // En son eklenen favori önce. Üst sınır = favori sayısı sınırı: sınırsız satır dönmez.
-        var rows = await db.Favorites.AsNoTracking()
-            .Where(f => f.UserId == userId && f.Listing!.Moderation == ModerationStatus.Approved && f.Listing!.Owner!.Status == UserStatus.Active)
+        var rows = await Visible(userId)
             .OrderByDescending(f => f.CreatedAt)
             .ThenByDescending(f => f.ListingId)
             .Take(limits.Value.MaxFavorites)
@@ -38,14 +38,20 @@ public sealed class FavoritesService(
     public async Task<List<Guid>> IdsAsync(CancellationToken cancellationToken)
     {
         var userId = current.RequiredUserId;
-        return await db.Favorites.AsNoTracking()
-            .Where(f => f.UserId == userId && f.Listing!.Moderation == ModerationStatus.Approved && f.Listing!.Owner!.Status == UserStatus.Active)
+        return await Visible(userId)
             .OrderByDescending(f => f.CreatedAt)
             .ThenByDescending(f => f.ListingId)
             .Take(limits.Value.MaxFavorites)
             .Select(f => f.ListingId)
             .ToListAsync(cancellationToken);
     }
+
+    private IQueryable<Favorite> Visible(Guid userId) =>
+        db.Favorites.AsNoTracking().Where(f =>
+            f.UserId == userId &&
+            f.Listing!.Moderation == ModerationStatus.Approved &&
+            f.Listing!.Owner!.Status == UserStatus.Active &&
+            !db.UserBlocks.Any(b => b.BlockerId == userId && b.BlockedId == f.Listing!.OwnerId));
 
     public async Task AddAsync(Guid listingId, CancellationToken cancellationToken)
     {

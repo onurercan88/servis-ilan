@@ -13,7 +13,7 @@ using ServisIlan.Api.Infrastructure.Text;
 namespace ServisIlan.Api.Features.Moderation;
 
 /// <summary>
-/// Yönetici işlemleri: yetkilileri listele, kullanıcı ara, moderatör yetkisi ver/al. Kurallar istemci mock'uyla
+/// Yönetici işlemleri: yetkilileri listele, kullanıcı ara, moderatör yetkisi ver/al, hesap engelle/engeli kaldır. Kurallar istemci mock'uyla
 /// (mock_moderation_repository.dart) ve README ile aynıdır. Yönetici yetkisi uygulamadan verilmez ya da alınmaz
 /// (yalnızca Admin:Phones). Rol her istekte veritabanından okunduğu için yetki değişikliği mevcut oturumlarda HEMEN etkilidir.
 /// </summary>
@@ -157,8 +157,7 @@ public sealed partial class StaffAdminService(
         var enabled = request?.Enabled ?? throw ApiException.Validation("\"enabled\" alanı zorunlu (true ya da false).");
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var lockKey = $"staff.role:{userId:N}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
+        await LockStaffRoleAsync(userId, cancellationToken);
 
         var target = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.Status != UserStatus.Deleted, cancellationToken)
             ?? throw ApiException.NotFound("Kullanıcı bulunamadı.");
@@ -201,6 +200,84 @@ public sealed partial class StaffAdminService(
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AccountMapper.ToResponse(target).User;
+    }
+
+    // ---- Hesap engeli --------------------------------------------------------------------------------------------------
+
+    /// <summary>Engellenen hesaplar (ada göre, Türkçe sıra). Telefon MASKESİZ: yalnızca yöneticiye açık uçtur.</summary>
+    public async Task<List<UserResponse>> BlockedAsync(CancellationToken cancellationToken)
+    {
+        RequireAdmin();
+        // Liste kesilmez: kayıtlar yalnızca yöneticinin tek tek işlemiyle oluşur ve kesilen hesabın engeli uygulamadan kaldırılamazdı.
+        var users = await db.Users.AsNoTracking()
+            .Where(u => u.Status == UserStatus.Blocked)
+            .ToListAsync(cancellationToken);
+        return users
+            .OrderBy(u => u.FullName, Comparer<string>.Create(TurkishText.Compare))
+            .ThenBy(u => u.Id)
+            .Select(u => AccountMapper.ToResponse(u).User)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Hesabı engeller (enabled=true) ya da engeli kaldırır. Engelin etkisi başka yerlerde zaten uygulanır: oturum 401 alır, SMS kodu
+    /// gitmez, ilanlar herkese açık listelerden kalkar. Engellerken moderatör yetkisi de alınır (engel kalkınca sessizce yetkili
+    /// olmasın) ve anahtarlar iptal edilir (engel kalkınca eski oturum canlanmasın). Yönetici hesabı engellenemez (403).
+    /// Zaten o durumdaki hesapta hiçbir şey yapılmaz. Yetki değişikliğiyle aynı kilidi kullanır: ikisi araya giremez.
+    /// </summary>
+    public async Task<UserResponse> SetBlockedAsync(Guid userId, SetBlockedRequest? request, CancellationToken cancellationToken)
+    {
+        var adminId = RequireAdmin();
+        var enabled = request?.Enabled ?? throw ApiException.Validation("\"enabled\" alanı zorunlu (true ya da false).");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockStaffRoleAsync(userId, cancellationToken);
+
+        var target = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.Status != UserStatus.Deleted, cancellationToken)
+            ?? throw ApiException.NotFound("Kullanıcı bulunamadı.");
+        if (target.StaffRole == StaffRole.Admin)
+        {
+            throw ApiException.Forbidden("Yönetici hesabı engellenemez.");
+        }
+
+        var status = enabled ? UserStatus.Blocked : UserStatus.Active;
+        if (target.Status == status)
+        {
+            return AccountMapper.ToResponse(target).User;
+        }
+
+        var before = target.Status;
+        var removedRole = enabled ? target.StaffRole : StaffRole.None;
+        var role = enabled ? StaffRole.None : target.StaffRole;
+        // Koşullu güncelleme: kullanıcı bu arada hesabını sildiyse satır eşleşmez.
+        var updated = await db.Users
+            .Where(u => u.Id == userId && u.Status == before)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, status).SetProperty(u => u.StaffRole, role), cancellationToken);
+        if (updated == 0)
+        {
+            throw ApiException.NotFound("Kullanıcı bulunamadı.");
+        }
+
+        if (enabled)
+        {
+            var now = clock.GetUtcNow();
+            await db.AuthTokens.Where(t => t.UserId == userId && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+        }
+
+        target.Status = status;
+        target.StaffRole = role;
+        db.Audit(clock, adminId, enabled ? "user.blocked" : "user.unblocked", "user", target.Id, new { removedRole });
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return AccountMapper.ToResponse(target).User;
+    }
+
+    private Task LockStaffRoleAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var lockKey = $"staff.role:{userId:N}";
+        return db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
     }
 
     private Guid RequireAdmin()

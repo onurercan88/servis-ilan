@@ -29,17 +29,28 @@ const _otherPreset = 'Diğer';
 /// - `null`: vazgeçildi.
 /// Ağ gibi geçici hatalar sheet içinde gösterilir; yazılan sebep kaybolmaz.
 Future<Object?> showRejectSheet(BuildContext context, Listing listing) =>
+    _showReasonSheet(context, _RejectSheet(listing: listing));
+
+/// Yayındaki ilanı yayından kaldırmak için sebep alır. Sonuçlar
+/// [showRejectSheet] ile aynıdır (`true`, [AppException] ya da `null`).
+Future<Object?> showRemoveSheet(BuildContext context, Listing listing) =>
+    _showReasonSheet(context, _RejectSheet(listing: listing, removing: true));
+
+Future<Object?> _showReasonSheet(BuildContext context, Widget sheet) =>
     showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _RejectSheet(listing: listing),
+      builder: (_) => sheet,
     );
 
 class _RejectSheet extends ConsumerStatefulWidget {
-  const _RejectSheet({required this.listing});
+  const _RejectSheet({required this.listing, this.removing = false});
 
   final Listing listing;
+
+  /// Onay bekleyen ilanı reddetmek yerine yayındaki ilanı kaldırır.
+  final bool removing;
 
   @override
   ConsumerState<_RejectSheet> createState() => _RejectSheetState();
@@ -98,13 +109,21 @@ class _RejectSheetState extends ConsumerState<_RejectSheet> {
     }
     setState(() => _busy = true);
     try {
-      await ref
-          .read(moderationActionsProvider)
-          .reject(
-            widget.listing.id,
-            _reason.text.trim(),
-            submittedAt: widget.listing.submittedAt,
-          );
+      final actions = ref.read(moderationActionsProvider);
+      final reason = _reason.text.trim();
+      if (widget.removing) {
+        await actions.remove(
+          widget.listing.id,
+          reason,
+          submittedAt: widget.listing.submittedAt,
+        );
+      } else {
+        await actions.reject(
+          widget.listing.id,
+          reason,
+          submittedAt: widget.listing.submittedAt,
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
@@ -151,7 +170,7 @@ class _RejectSheetState extends ConsumerState<_RejectSheet> {
                 Semantics(
                   header: true,
                   child: Text(
-                    'İlanı reddet',
+                    widget.removing ? 'İlanı yayından kaldır' : 'İlanı reddet',
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
@@ -188,9 +207,11 @@ class _RejectSheetState extends ConsumerState<_RejectSheet> {
                   textCapitalization: TextCapitalization.sentences,
                   keyboardType: TextInputType.multiline,
                   onChanged: _edited,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Sebep',
-                    hintText: 'İlanın neden onaylanmadığını yazın',
+                    hintText: widget.removing
+                        ? 'İlanın neden kaldırıldığını yazın'
+                        : 'İlanın neden onaylanmadığını yazın',
                     alignLabelWithHint: true,
                   ),
                   validator: validateRejectionReason,
@@ -203,7 +224,9 @@ class _RejectSheetState extends ConsumerState<_RejectSheet> {
                     foregroundColor: scheme.onError,
                   ),
                   onPressed: _busy ? null : _submit,
-                  child: const ButtonLabel('Reddet'),
+                  child: ButtonLabel(
+                    widget.removing ? 'Yayından kaldır' : 'Reddet',
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 TextButton(

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using ServisIlan.Api.Data;
 using ServisIlan.Api.Domain;
 using ServisIlan.Api.Infrastructure.Abuse;
+using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.Errors;
 using ServisIlan.Api.Infrastructure.Json;
 using ServisIlan.Api.Infrastructure.Text;
@@ -32,6 +33,7 @@ public sealed record SearchCriteria(
 /// </summary>
 public sealed class ListingSearchService(
     AppDbContext db,
+    ICurrentUser current,
     TimeProvider clock,
     Paging paging,
     IOptions<ListingLimitsOptions> limits)
@@ -71,7 +73,7 @@ public sealed class ListingSearchService(
         RequireNonNegative(criteria.SalaryMin, "salaryMin");
         RequireNonNegative(criteria.SalaryMax, "salaryMax");
 
-        var query = db.Listings.AsNoTracking().Public(now);
+        var query = db.Listings.AsNoTracking().Public(now).VisibleTo(db, current.UserId);
 
         if (type is { } wantedType)
         {

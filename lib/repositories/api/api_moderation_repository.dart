@@ -52,6 +52,54 @@ class ApiModerationRepository implements ModerationRepository {
   );
 
   @override
+  Future<Listing> remove(
+    String listingId,
+    String reason, {
+    DateTime? submittedAt,
+  }) async => Listing.fromJson(
+    await api.post(
+      '/api/moderation/listings/$listingId/remove',
+      data: {
+        'reason': reason.trim(),
+        'submittedAt': ?submittedAt?.toUtc().toIso8601String(),
+      },
+    ) as _Json,
+  );
+
+  @override
+  Future<List<ReportedListing>> reports() async => [
+    for (final item in await api.get('/api/moderation/reports') as List)
+      ReportedListing.fromJson(item as _Json),
+  ];
+
+  /// Yanıt: `{ "count": 2 }`
+  @override
+  Future<int> reportedCount() async =>
+      ((await api.get('/api/moderation/reports/count') as _Json)['count']
+              as num)
+          .toInt();
+
+  @override
+  Future<void> dismissReports(String listingId, {DateTime? until}) => api.post(
+    '/api/moderation/listings/$listingId/reports/dismiss',
+    data: {'until': ?until?.toUtc().toIso8601String()},
+  );
+
+  @override
+  Future<List<User>> blockedAccounts() async => [
+    for (final item in await api.get('/api/admin/users/blocked') as List)
+      User.fromJson(item as _Json),
+  ];
+
+  @override
+  Future<User> setBlocked(String userId, bool blocked) async => User.fromJson(
+    await api.put(
+      '/api/admin/users/$userId/blocked',
+      data: {'enabled': blocked},
+    ) as _Json,
+  );
+
+  @override
   Future<List<User>> moderators() async => [
     for (final item in await api.get('/api/admin/moderators') as List)
       User.fromJson(item as _Json),

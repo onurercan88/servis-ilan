@@ -36,6 +36,7 @@ final searchFocusRequestProvider = NotifierProvider<SearchFocusRequest, int>(
 
 final searchResultsProvider = FutureProvider<List<Listing>>((ref) {
   ref.watch(dataRevisionProvider);
+  watchUserId(ref);
   return ref
       .watch(searchRepositoryProvider)
       .search(ref.watch(searchFilterProvider));

@@ -17,6 +17,7 @@ public static class ListingsModule
         services.AddScoped<ListingSearchService>();
         services.AddScoped<CompanyService>();
         services.AddScoped<FavoritesService>();
+        services.AddScoped<UserBlockService>();
         services.AddScoped<ContactRevealGuard>();
         return services;
     }

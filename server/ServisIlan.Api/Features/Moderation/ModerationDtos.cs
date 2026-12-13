@@ -1,3 +1,6 @@
+using ServisIlan.Api.Domain;
+using ServisIlan.Api.Features.Listings;
+
 namespace ServisIlan.Api.Features.Moderation;
 
 // İstek gövdeleri. Tüm alanlar null olabilir: eksik/yanlış alan doğrulayıcıda 400 olur, model bağlama hatası değil.
@@ -18,3 +21,22 @@ public sealed record PendingCountResponse(int Count);
 
 /// <summary>PUT /api/admin/users/{id}/moderator gövdesi: { "enabled": true }.</summary>
 public sealed record SetModeratorRequest(bool? Enabled);
+
+/// <summary>PUT /api/admin/users/{id}/blocked gövdesi: { "enabled": true } engeller, false engeli kaldırır.</summary>
+public sealed record SetBlockedRequest(bool? Enabled);
+
+/// <param name="Reason">Kaldırma sebebi; <see cref="RejectRequest.Reason"/> ile aynı kurallar. Sahibine bildirilir.</param>
+/// <param name="SubmittedAt">
+/// Yetkilinin ekranda gördüğü gönderim zamanı. İlan bu arada yeniden gönderilip onaylanmışsa 409 döner: görülmemiş içerik kaldırılmasın.
+/// </param>
+public sealed record RemoveRequest(string? Reason, DateTimeOffset? SubmittedAt);
+
+/// <summary>Gövde isteğe bağlıdır.</summary>
+/// <param name="Until">Yetkilinin ekranda gördüğü en yeni şikâyetin zamanı; doluysa sonradan gelen şikâyetler açık kalır.</param>
+public sealed record DismissReportsRequest(DateTimeOffset? Until);
+
+/// <summary>Şikâyet edenin kimliği bilerek yoktur.</summary>
+public sealed record ReportItemResponse(ReportReason Reason, string Note, DateTimeOffset CreatedAt);
+
+/// <param name="ReportCount">Açık şikâyet sayısı; <paramref name="Reports"/> en yeni 20 tanesini taşır.</param>
+public sealed record ReportedListingResponse(ListingResponse Listing, int ReportCount, IReadOnlyList<ReportItemResponse> Reports);

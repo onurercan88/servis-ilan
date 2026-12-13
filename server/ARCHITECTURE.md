@@ -123,6 +123,8 @@ Uç kuralları: `/api/auth/otp` -> `OtpRequest` (IP) + `ISmsDispatcher`; login/r
   Yanıt `Cache-Control: no-store`.
 - **Arama:** SQL'de tek sorgu; kurallar `SearchFilter.matches` ile aynı (tür, il/ilçe kapsamı, araç, kapasite, saat bandı, deneyim, yeni, ücret kesişimi). Metin: `SearchText` (başlık, tür etiketi,
   bölgeler, not, açıklama, araç etiketi) + `OwnerSearch` (katlanmış sahip adı), her kelime AND, Türkçe harf/büyük-küçük duyarsız, `\ % _` kaçışlı LIKE. `OwnerSearch` ad değişince `ListingOwnerSync` ile güncellenir.
+- **Kullanıcı engeli:** `user_blocks` (engelleyen, engellenen; birincil anahtar ikisi). `ListingLifecycle.VisibleTo(db, viewerId)` liste, arama, firma ilanları ve favorilerde engellenenin ilanlarını eler; detay ve `/contact` etkilenmez (tek yönlü).
+  Yeni bir ilan listesi ucu eklenirse bu süzgeç de uygulanmalı. Ekleme `block.write:{kullanıcı}` danışma kilidi altında (`Abuse:Listings:MaxBlockedUsers`, 500); ekleme ve çıkarma eşgüçlü. Hesap silmede iki yöndeki kayıtlar silinir.
 - **Hata kodları (yeni):** `duplicate_listing` (409), `limit_reached` (409). Günlük kota aşımı 429 `rate_limited` + `Retry-After`.
 
 ### Demo veri özelliğinin kuralları (Features/Demo)
@@ -141,6 +143,9 @@ Uç kuralları: `/api/auth/otp` -> `OtpRequest` (IP) + `ISmsDispatcher`; login/r
 - **Karar:** `ModerationService.Approve/Reject` tek işlemde ilanı, sahibe bildirimi ve denetim kaydını (`listing.approve`/`listing.reject`) yazar. Sıra: 404 → kendi ilanı 403 `forbidden`
   → beklemede değil 409 `invalid_state` → (yetkilinin gördüğü sürüm eskiyse: istemcinin `submittedAt` değeri, göndermiyorsa ilan detayını son açtığı andaki sürüm; `review_sightings`) 409 `conflict`. `xmin` eşzamanlılık belirteci sayesinde aynı anda iki karardan biri kazanır, diğeri 409 alır;
   sahibi ilanı karar sırasında silerse bildirimin yabancı anahtarı patlar ve bu da 404'e çevrilir. Red sebebi kırpılır, 5-300 karakter, telefon içeremez (`invalid_reason`). Denetim kaydında telefon yoktur.
+- **Yayından kaldırma:** `ModerationService.Remove` yalnızca onaylı ilanda (aksi 409), kendi ilanında 403. İlan `rejected` olur (ayrı bir durum yoktur), açık şikâyetleri kapanır, sahibe `listingRejected` türünde "yayından kaldırıldı" bildirimi ve `listing.remove` denetim kaydı aynı işlemde yazılır.
+- **Şikâyet incelemesi:** `ReportReviewService`. Açık = `resolved_at` boş. Liste yalnızca onaylı + sahibi etkin + yetkilinin kendi ilanı olmayanlar; şikâyet edenin kimliği yanıtta yoktur. Kapatma (`report.dismiss`), red ve kaldırma `resolved_at` yazar; satır silinmediği için aynı kullanıcı aynı ilanı yeniden şikâyet edemez.
+- **Hesap engeli:** `StaffAdminService.SetBlocked` (yalnızca yönetici; hedef yönetici ise 403). `users.status = blocked`, moderatör yetkisi alınır, anahtarlar iptal edilir; `staff.role:{id}` kilidi yetki verme ile aynıdır.
 - **Bildirimler:** her yazan kod `INotificationService.Create(...)` kullanır (kaydetmez: çağıranın `SaveChanges`'ine katılır, böylece karar ve bildirim aynı işlemdedir). Metinler `NotificationMessages`'ta tek yerde (mock ile aynı).
   `GET /api/notifications` en yeni önce, en çok `Notifications:ListMax` (100); başkasının bildirimi 404; `read-all` listelenen 100 ile sınırlı değildir, kullanıcının tüm okunmamışlarını kapatır.
 - **Süresi dolmak üzere:** `ExpiryNotificationJob` (arka plan hizmeti `ExpiryNotificationService`, `Maintenance:Enabled` ile açılır) yayındaki ilanın bitişine `ExpiryLeadHours` (48) kalınca sahibine tur başına BİR bildirim yazar.

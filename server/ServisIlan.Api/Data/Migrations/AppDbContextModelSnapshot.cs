@@ -739,8 +739,15 @@ namespace ServisIlan.Api.Data.Migrations
                     b.Property<Guid?>("ReporterId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id")
                         .HasName("pk_listing_reports");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_listing_reports_open")
+                        .HasFilter("resolved_at IS NULL");
 
                     b.HasIndex("ListingId", "CreatedAt")
                         .HasDatabaseName("ix_listing_reports_listing_created");
@@ -772,6 +779,9 @@ namespace ServisIlan.Api.Data.Migrations
 
                             t.Property("ReporterId")
                                 .HasColumnName("reporter_id");
+
+                            t.Property("ResolvedAt")
+                                .HasColumnName("resolved_at");
                         });
                 });
 
@@ -1262,6 +1272,36 @@ namespace ServisIlan.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ServisIlan.Api.Domain.UserBlock", b =>
+                {
+                    b.Property<Guid>("BlockerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BlockedId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("BlockerId", "BlockedId")
+                        .HasName("pk_user_blocks");
+
+                    b.HasIndex("BlockedId")
+                        .HasDatabaseName("ix_user_blocks_blocked_id");
+
+                    b.ToTable("user_blocks", t =>
+                        {
+                            t.Property("BlockerId")
+                                .HasColumnName("blocker_id");
+
+                            t.Property("BlockedId")
+                                .HasColumnName("blocked_id");
+
+                            t.Property("CreatedAt")
+                                .HasColumnName("created_at");
+                        });
+                });
+
             modelBuilder.Entity("ServisIlan.Api.Domain.Vehicle", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1474,6 +1514,27 @@ namespace ServisIlan.Api.Data.Migrations
                         .HasConstraintName("fk_uploaded_files_users_owner_id");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("ServisIlan.Api.Domain.UserBlock", b =>
+                {
+                    b.HasOne("ServisIlan.Api.Domain.User", "Blocked")
+                        .WithMany()
+                        .HasForeignKey("BlockedId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_blocks_users_blocked_id");
+
+                    b.HasOne("ServisIlan.Api.Domain.User", "Blocker")
+                        .WithMany()
+                        .HasForeignKey("BlockerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_blocks_users_blocker_id");
+
+                    b.Navigation("Blocked");
+
+                    b.Navigation("Blocker");
                 });
 
             modelBuilder.Entity("ServisIlan.Api.Domain.Vehicle", b =>

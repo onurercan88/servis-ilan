@@ -22,6 +22,12 @@ class MockDatabase {
   final notifications = <String, List<AppNotification>>{};
   final readNotificationIds = <String>{};
   final reports = <Map<String, dynamic>>[];
+
+  /// Yöneticinin engellediği hesapların kimlikleri.
+  final blockedAccounts = <String>{};
+
+  /// Kullanıcı engelleri: engelleyen -> (engellenen -> engelleme zamanı).
+  final userBlocks = <String, Map<String, DateTime>>{};
   String? sessionUserId;
   int _sequence = 0;
 
@@ -82,6 +88,12 @@ class MockDatabase {
   /// Oturumdaki hesap; giriş yapılmamışsa null (herkese açık sorgular için).
   Account? get viewer => accounts[sessionUserId];
 
+  /// Herkese açık listelerde görünür mü: sahibi yönetici tarafından
+  /// engellenmemiş ve bakan kullanıcının engellediği biri değil.
+  bool listedFor(Listing listing) =>
+      !blockedAccounts.contains(listing.ownerId) &&
+      !(userBlocks[sessionUserId]?.containsKey(listing.ownerId) ?? false);
+
   Account? accountByPhone(String phone) {
     for (final account in accounts.values) {
       if (account.user.phone == phone) return account;
@@ -103,6 +115,11 @@ class MockDatabase {
       ),
       'read': readNotificationIds.toList(),
       'reports': reports,
+      'blockedAccounts': blockedAccounts.toList(),
+      'userBlocks': userBlocks.map(
+        (k, v) =>
+            MapEntry(k, v.map((id, at) => MapEntry(id, at.toIso8601String()))),
+      ),
       'session': sessionUserId,
     }),
   );
@@ -127,6 +144,18 @@ class MockDatabase {
     });
     readNotificationIds.addAll((json['read'] as List).cast<String>());
     reports.addAll((json['reports'] as List).cast<Map<String, dynamic>>());
+    // Engel özelliğinden önce kaydedilmiş veride bu alanlar yoktur.
+    blockedAccounts.addAll(
+      (json['blockedAccounts'] as List? ?? const []).cast<String>(),
+    );
+    (json['userBlocks'] as Map<String, dynamic>? ?? const {}).forEach((
+      userId,
+      blocks,
+    ) {
+      userBlocks[userId] = (blocks as Map<String, dynamic>).map(
+        (id, at) => MapEntry(id, DateTime.parse(at as String)),
+      );
+    });
     sessionUserId = json['session'] as String?;
   }
 
@@ -137,6 +166,8 @@ class MockDatabase {
     notifications.clear();
     readNotificationIds.clear();
     reports.clear();
+    blockedAccounts.clear();
+    userBlocks.clear();
     sessionUserId = null;
   }
 }

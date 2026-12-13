@@ -144,6 +144,21 @@ public class ListingReport
     public ReportReason Reason { get; set; }
     public string Note { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Yetkili ilgilendiyse (kapattı ya da ilanı kaldırdı) zamanı; NULL ise şikâyet açıktır.</summary>
+    public DateTimeOffset? ResolvedAt { get; set; }
+}
+
+/// <summary>Kullanıcının başka bir kullanıcıyı engellemesi: engelleyen, engellenenin ilanlarını görmez. Tek yönlüdür.</summary>
+public class UserBlock
+{
+    public Guid BlockerId { get; set; }
+    public User? Blocker { get; set; }
+
+    public Guid BlockedId { get; set; }
+    public User? Blocked { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>

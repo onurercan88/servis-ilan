@@ -12,7 +12,7 @@ using ServisIlan.Api.Infrastructure.Text;
 namespace ServisIlan.Api.Features.Moderation;
 
 /// <summary>
-/// İlan onay kuyruğu ve karar (onay/red). Kurallar istemci mock'uyla (mock_moderation_repository.dart) ve README
+/// İlan onay kuyruğu, karar (onay/red) ve yayındaki ilanı kaldırma. Kurallar istemci mock'uyla (mock_moderation_repository.dart) ve README
 /// "Sunucuda zorunlu kurallar" ile aynıdır. Karar, sahibine bildirim ve denetim kaydı AYNI SaveChanges'te yazılır (tek işlem).
 /// Eşzamanlı çift karar: ilanın xmin sürümü (eşzamanlılık belirteci) yüzünden yalnızca biri kazanır, diğeri 409 alır.
 /// </summary>
@@ -76,7 +76,7 @@ public sealed class ModerationService(
             now);
         db.Audit(clock, reviewerId, "listing.approve", "listing", listing.Id, new { ownerId = listing.OwnerId });
 
-        await SaveDecisionAsync(listing.Id, cancellationToken);
+        await SaveDecisionAsync(listing.Id, ModerationStatus.Pending, cancellationToken);
         await sightings.ForgetAsync(listing.Id, cancellationToken);
         return ListingMapper.ToResponse(listing, includeReview: true);
     }
@@ -91,11 +91,9 @@ public sealed class ModerationService(
         var now = clock.GetUtcNow();
 
         // SubmittedAt, Status, PublishedAt ve ExpiresAt değişmez (onaylanmayan ilanda yer tutucudur).
-        listing.Moderation = ModerationStatus.Rejected;
-        listing.RejectionReason = reason;
-        listing.ReviewedAt = now;
-        listing.ReviewedByName = reviewerName;
-        listing.ReviewedById = reviewerId;
+        MarkRejected(listing, reason, now, reviewerId, reviewerName);
+        // İçerik yayından kalktı: önceki yayından kalan açık şikâyetler de kapanır. (Onay kapatmaz: onaylayan şikâyeti görmez.)
+        await ReportReviewService.ResolveOpenAsync(db, listing.Id, now, until: null, cancellationToken);
         notifications.Create(
             listing.OwnerId,
             NotificationType.ListingRejected,
@@ -105,12 +103,63 @@ public sealed class ModerationService(
             now);
         db.Audit(clock, reviewerId, "listing.reject", "listing", listing.Id, new { ownerId = listing.OwnerId, reason });
 
-        await SaveDecisionAsync(listing.Id, cancellationToken);
+        await SaveDecisionAsync(listing.Id, ModerationStatus.Pending, cancellationToken);
         await sightings.ForgetAsync(listing.Id, cancellationToken);
         return ListingMapper.ToResponse(listing, includeReview: true);
     }
 
+    /// <summary>
+    /// Onaylı ilanı yayından kaldırır. Yeni bir durum yoktur: ilan reddedilmiş olur (herkese açık listelerden kalkar), sahibi
+    /// düzeltip yeniden onaya gönderebilir. Sıra: sebep 400, yok 404, kendi ilanı 403, onaylı değil 409, görülen sürüm eski 409.
+    /// </summary>
+    public async Task<ListingResponse> RemoveAsync(Guid id, RemoveRequest? request, CancellationToken cancellationToken)
+    {
+        var reviewerId = RequireStaff();
+        var reason = CleanReason(request?.Reason);
+        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id, cancellationToken)
+            ?? throw ApiException.NotFound("İlan bulunamadı.");
+        if (listing.OwnerId == reviewerId)
+        {
+            throw ApiException.Forbidden("Kendi ilanınızı bu yolla kaldıramazsınız.");
+        }
+
+        if (listing.Moderation != ModerationStatus.Approved)
+        {
+            throw ApiException.Conflict(ErrorCodes.InvalidState, "Yalnızca onaylanmış ilan yayından kaldırılabilir.");
+        }
+
+        if (request?.SubmittedAt is { } seen && !SameInstant(seen, listing.SubmittedAt))
+        {
+            throw ChangedWhileReviewing();
+        }
+
+        var reviewerName = await ReviewerNameAsync(reviewerId, cancellationToken);
+        var now = clock.GetUtcNow();
+        MarkRejected(listing, reason, now, reviewerId, reviewerName);
+        await ReportReviewService.ResolveOpenAsync(db, listing.Id, now, until: null, cancellationToken);
+        notifications.Create(
+            listing.OwnerId,
+            NotificationType.ListingRejected,
+            NotificationMessages.RemovedTitle,
+            NotificationMessages.Removed(listing.Title, reason),
+            listing.Id,
+            now);
+        db.Audit(clock, reviewerId, "listing.remove", "listing", listing.Id, new { ownerId = listing.OwnerId, reason });
+
+        await SaveDecisionAsync(listing.Id, ModerationStatus.Approved, cancellationToken);
+        return ListingMapper.ToResponse(listing, includeReview: true);
+    }
+
     // ---- Yardımcılar ---------------------------------------------------------------------------------------------------
+
+    private static void MarkRejected(Listing listing, string reason, DateTimeOffset now, Guid reviewerId, string reviewerName)
+    {
+        listing.Moderation = ModerationStatus.Rejected;
+        listing.RejectionReason = reason;
+        listing.ReviewedAt = now;
+        listing.ReviewedByName = reviewerName;
+        listing.ReviewedById = reviewerId;
+    }
 
     /// <summary>Politika zaten yalnızca yetkiliyi alır; servis de kendini korur (başka bir çağıran politikayı atlamasın).</summary>
     private Guid RequireStaff()
@@ -194,7 +243,7 @@ public sealed class ModerationService(
     /// İlan, bildirim ve denetim kaydı tek işlemde yazılır. İlan okunduktan sonra başkası değiştirdiyse (ikinci yetkili, sahibin düzenlemesi
     /// ya da silmesi) UPDATE 0 satır etkiler: işlem geri alınır, bildirim ve denetim de yazılmaz.
     /// </summary>
-    private async Task SaveDecisionAsync(Guid listingId, CancellationToken cancellationToken)
+    private async Task SaveDecisionAsync(Guid listingId, ModerationStatus expected, CancellationToken cancellationToken)
     {
         try
         {
@@ -210,7 +259,7 @@ public sealed class ModerationService(
             throw moderation switch
             {
                 null => ApiException.NotFound("İlan bulunamadı."),
-                ModerationStatus.Pending => ChangedWhileReviewing(),
+                _ when moderation == expected => ChangedWhileReviewing(),
                 _ => AlreadyDecided(),
             };
         }

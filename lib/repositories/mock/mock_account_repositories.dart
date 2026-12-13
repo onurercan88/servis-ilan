@@ -4,6 +4,7 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
 import '../auth_repository.dart';
+import '../block_repository.dart';
 import '../company_repository.dart';
 import '../file_upload_repository.dart';
 import '../user_repository.dart';
@@ -28,6 +29,12 @@ class MockAuthRepository implements AuthRepository {
   Future<Account?> login(String phone, String code) => db.write(() {
     _checkCode(code);
     final account = db.accountByPhone(phone);
+    if (account != null && db.blockedAccounts.contains(account.user.id)) {
+      throw const AppException(
+        'Hesabınız engellenmiş. Destek için bizimle iletişime geçin.',
+        code: 'forbidden',
+      );
+    }
     if (account != null) db.sessionUserId = account.user.id;
     return account;
   });
@@ -75,8 +82,11 @@ class MockAuthRepository implements AuthRepository {
       });
 
   @override
-  Future<Account?> currentAccount() =>
-      db.run(() => db.accounts[db.sessionUserId]);
+  Future<Account?> currentAccount() => db.run(
+    () => db.blockedAccounts.contains(db.sessionUserId)
+        ? null
+        : db.accounts[db.sessionUserId],
+  );
 
   @override
   Future<void> logout() => db.write(() => db.sessionUserId = null);
@@ -133,6 +143,10 @@ class MockUserRepository implements UserRepository {
     }
     db.favorites.remove(userId);
     db.notifications.remove(userId);
+    db.userBlocks.remove(userId);
+    for (final blocks in db.userBlocks.values) {
+      blocks.remove(userId);
+    }
     db.accounts.remove(userId);
     db.sessionUserId = null;
   });
@@ -146,10 +160,52 @@ class MockCompanyRepository implements CompanyRepository {
   @override
   Future<Company?> getCompany(String id) => db.run(() {
     for (final account in db.accounts.values) {
-      if (account.company?.id == id) return account.company;
+      if (account.company?.id == id &&
+          !db.blockedAccounts.contains(account.user.id)) {
+        return account.company;
+      }
     }
     return null;
   });
+}
+
+class MockBlockRepository implements BlockRepository {
+  MockBlockRepository(this.db);
+
+  final MockDatabase db;
+
+  @override
+  Future<List<BlockedUser>> blocked() => db.run(() {
+    final blocks = db.userBlocks[db.currentAccount.user.id] ?? const {};
+    return [
+      for (final entry in blocks.entries)
+        if (db.accounts[entry.key] case final account?)
+          BlockedUser(
+            userId: entry.key,
+            name: account.company?.name ?? account.user.publicName,
+            blockedAt: entry.value,
+          ),
+    ]..sort((a, b) => b.blockedAt.compareTo(a.blockedAt));
+  });
+
+  @override
+  Future<void> block(String userId) => db.write(() {
+    final viewerId = db.currentAccount.user.id;
+    if (userId == viewerId) {
+      throw const AppException(
+        'Kendinizi engelleyemezsiniz.',
+        code: 'validation_error',
+      );
+    }
+    if (!db.accounts.containsKey(userId)) {
+      throw const AppException('Kullanıcı bulunamadı.', code: 'not_found');
+    }
+    (db.userBlocks[viewerId] ??= {}).putIfAbsent(userId, db.clock);
+  });
+
+  @override
+  Future<void> unblock(String userId) =>
+      db.write(() => db.userBlocks[db.currentAccount.user.id]?.remove(userId));
 }
 
 class MockFileUploadRepository implements FileUploadRepository {

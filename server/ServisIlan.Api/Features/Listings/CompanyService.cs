@@ -36,6 +36,7 @@ public sealed class CompanyService(AppDbContext db, ICurrentUser current, TimePr
 
         var rows = await db.Listings.AsNoTracking()
             .Public(clock.GetUtcNow())
+            .VisibleTo(db, current.UserId)
             .Where(l => l.CompanyId == id)
             .NewestFirst()
             .Take(paging.Clamp(limit))
