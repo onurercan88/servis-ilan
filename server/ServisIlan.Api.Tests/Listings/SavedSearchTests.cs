@@ -39,8 +39,9 @@ public class SavedSearchTests(ModerationApiFactory factory) : IClassFixture<Mode
         return (watcher, marker);
     }
 
+    // İki Unique() yan yana gelirse rakamları birleşip telefon numarası sayılabilir; araya sözcük koyulur.
     private Task<Guid> PendingAsync(Guid ownerId, string marker) =>
-        factory.SeedListingAsync(ownerId, tweak: body => body["title"] = $"Alarm {marker} {ListingTestSupport.Unique()}", approved: false);
+        factory.SeedListingAsync(ownerId, tweak: body => body["title"] = $"Alarm {marker} ilanı {ListingTestSupport.Unique()}", approved: false);
 
     [Theory]
     [InlineData("GET", Url)]
