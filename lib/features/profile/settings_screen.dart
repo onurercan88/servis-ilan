@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../models/models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/listing_providers.dart';
+import '../../providers/saved_search_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../shared/widgets/common.dart';
@@ -105,6 +107,10 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
+          if (signedIn) ...[
+            const FieldLabel('Haber verilecek aramalar'),
+            const _SavedSearches(),
+          ],
           const FieldLabel('Gizlilik'),
           Card(
             child: Column(
@@ -132,6 +138,77 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SavedSearches extends ConsumerWidget {
+  const _SavedSearches();
+
+  Future<void> _delete(BuildContext context, WidgetRef ref, String id) async {
+    try {
+      await ref.read(savedSearchActionsProvider).delete(id);
+    } catch (error) {
+      if (context.mounted) showMessage(context, errorMessage(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final searches = ref.watch(savedSearchesProvider);
+    final enabled = ref.watch(
+      settingsProvider.select((s) => s.notifyNewListings),
+    );
+    final theme = Theme.of(context);
+    Widget note(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        0,
+      ),
+      child: Text(
+        text,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    if (searches.hasError) return note(errorMessage(searches.error!));
+    final items = searches.value;
+    if (items == null) return const LinearProgressIndicator();
+    if (items.isEmpty) {
+      return note(
+        'İlan Ara ekranında süzgeç seçip “Bu arama için haber ver” '
+        'düğmesine basın. En fazla $maxSavedSearches arama kaydedilir.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Column(
+            children: [
+              for (final search in items)
+                ListTile(
+                  key: ValueKey(search.id),
+                  title: Text(search.filter.summary),
+                  trailing: IconButton(
+                    tooltip: 'Aramayı sil',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _delete(context, ref, search.id),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (!enabled)
+          note(
+            'Bildirimleri görmek için “Yeni ve aramama uygun ilanlar” '
+            'açık olmalı.',
+          ),
+      ],
     );
   }
 }

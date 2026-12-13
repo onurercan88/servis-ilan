@@ -386,6 +386,9 @@ namespace ServisIlan.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("AlertedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("AllowCall")
                         .HasColumnType("boolean");
 
@@ -598,6 +601,9 @@ namespace ServisIlan.Api.Data.Migrations
                         {
                             t.Property("Id")
                                 .HasColumnName("id");
+
+                            t.Property("AlertedAt")
+                                .HasColumnName("alerted_at");
 
                             t.Property("AllowCall")
                                 .HasColumnName("allow_call");
@@ -956,6 +962,61 @@ namespace ServisIlan.Api.Data.Migrations
 
                             t.Property("SubmittedAt")
                                 .HasColumnName("submitted_at");
+                        });
+                });
+
+            modelBuilder.Entity("ServisIlan.Api.Domain.SavedSearch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Criteria")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Province")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Type")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id")
+                        .HasName("pk_saved_searches");
+
+                    b.HasIndex("Province", "Type")
+                        .HasDatabaseName("ix_saved_searches_prefilter");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_saved_searches_user_created");
+
+                    b.ToTable("saved_searches", t =>
+                        {
+                            t.Property("Id")
+                                .HasColumnName("id");
+
+                            t.Property("CreatedAt")
+                                .HasColumnName("created_at");
+
+                            t.Property("Criteria")
+                                .HasColumnName("criteria");
+
+                            t.Property("Province")
+                                .HasColumnName("province");
+
+                            t.Property("Type")
+                                .HasColumnName("type");
+
+                            t.Property("UserId")
+                                .HasColumnName("user_id");
                         });
                 });
 
@@ -1503,6 +1564,18 @@ namespace ServisIlan.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_review_sightings_users_reviewer_id");
+                });
+
+            modelBuilder.Entity("ServisIlan.Api.Domain.SavedSearch", b =>
+                {
+                    b.HasOne("ServisIlan.Api.Domain.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_saved_searches_users_user_id");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ServisIlan.Api.Domain.UploadedFile", b =>

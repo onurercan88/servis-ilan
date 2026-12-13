@@ -134,6 +134,7 @@ class MockListingRepository implements ListingRepository {
     // Yöneticinin ilanı doğrudan yayınlanır.
     final listing = account.isAdmin ? approvedAt(submitted, now) : submitted;
     db.listings[listing.id] = listing;
+    db.announce(listing);
     return listing;
   });
 
@@ -146,9 +147,12 @@ class MockListingRepository implements ListingRepository {
     final now = db.clock();
     if (db.currentAccount.isAdmin) {
       final edited = listing.copyWith(content: input);
-      return db.listings[id] = listing.moderation == ModerationStatus.approved
+      final result = db.listings[id] =
+          listing.moderation == ModerationStatus.approved
           ? edited
           : approvedAt(edited, now);
+      db.announce(result);
+      return result;
     }
     // İçerik değişmediyse onay durumu korunur; reddedilmiş ilan ise değişmese
     // de yeniden gönderilebilir.
@@ -206,11 +210,13 @@ class MockListingRepository implements ListingRepository {
     // Süre bitmeden yenilemede sıralama değişmez; yeniden yayınlamada
     // ilan listenin başına döner.
     final republished = listing.stateAt(now) != ListingState.active;
-    return db.listings[id] = listing.copyWith(
+    final renewed = db.listings[id] = listing.copyWith(
       status: ListingStatus.published,
       publishedAt: republished ? now : null,
       expiresAt: now.add(AppConfig.listingLifetime),
     );
+    db.announce(renewed);
+    return renewed;
   });
 
   @override

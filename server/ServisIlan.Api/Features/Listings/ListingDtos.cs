@@ -48,6 +48,22 @@ public sealed record ReportRequest(ReportReason? Reason, string? Note);
 /// <summary>Engellenen kullanıcı. <paramref name="Name"/> ilanlarda görünen addır (firma adı ya da "Ad S."); telefon yoktur.</summary>
 public sealed record BlockedUserResponse(Guid UserId, string Name, DateTimeOffset BlockedAt);
 
+/// <summary>Arama alarmının süzgeci; adlar GET /api/search/listings parametreleriyle aynıdır (SearchFilter.toQuery).</summary>
+public sealed record SavedSearchCriteria(
+    string? Q,
+    string? Type,
+    string? Province,
+    string[]? District,
+    string? VehicleType,
+    int? CapacityMin,
+    int? CapacityMax,
+    string? TimeBand,
+    string? Experience,
+    int? SalaryMin,
+    int? SalaryMax);
+
+public sealed record SavedSearchResponse(Guid Id, SavedSearchCriteria Criteria, DateTimeOffset CreatedAt);
+
 // Çıkış (yanıt) nesneleri: lib/models/listing.dart Listing.fromJson ile birebir (README "Örnek ilan yanıtı").
 // Telefon numarası HİÇBİR ilan yanıtında yoktur; yalnızca ContactInfoResponse'ta (GET .../contact) döner.
 

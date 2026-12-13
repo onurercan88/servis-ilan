@@ -18,6 +18,8 @@ public static class ListingsModule
         services.AddScoped<CompanyService>();
         services.AddScoped<FavoritesService>();
         services.AddScoped<UserBlockService>();
+        services.AddScoped<SavedSearchService>();
+        services.AddScoped<SavedSearchAlerts>();
         services.AddScoped<ContactRevealGuard>();
         return services;
     }

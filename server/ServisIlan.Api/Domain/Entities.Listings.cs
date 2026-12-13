@@ -38,6 +38,9 @@ public class Listing
     /// <summary>En son onaya gönderilme zamanı (yeni ya da düzenlenip yeniden gönderilen ilan).</summary>
     public DateTimeOffset SubmittedAt { get; set; }
 
+    /// <summary>Arama alarmları bu ilan için işlendiyse zamanı; ilan yalnızca bir kez duyurulur.</summary>
+    public DateTimeOffset? AlertedAt { get; set; }
+
     public DateTimeOffset? ReviewedAt { get; set; }
 
     /// <summary>Kararı veren yetkilinin herkese açık adı ("Zeynep A.").</summary>
@@ -147,6 +150,25 @@ public class ListingReport
 
     /// <summary>Yetkili ilgilendiyse (kapattı ya da ilanı kaldırdı) zamanı; NULL ise şikâyet açıktır.</summary>
     public DateTimeOffset? ResolvedAt { get; set; }
+}
+
+/// <summary>Arama alarmı: bu süzgece uyan yeni ilan yayına girince sahibine bildirim yazılır.</summary>
+public class SavedSearch
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid UserId { get; set; }
+    public User? User { get; set; }
+
+    /// <summary>Süzgeç, kanonik JSON (SavedSearchCriteria): aynı süzgeç aynı metni üretir.</summary>
+    public string Criteria { get; set; } = "";
+
+    /// <summary>Eşleşmede ön eleme; süzgeçte yoksa null.</summary>
+    public ListingType? Type { get; set; }
+
+    public string? Province { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>Kullanıcının başka bir kullanıcıyı engellemesi: engelleyen, engellenenin ilanlarını görmez. Tek yönlüdür.</summary>

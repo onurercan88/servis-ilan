@@ -334,4 +334,37 @@ void main() {
     expect(server.requests.last.method, 'DELETE');
     expect(server.requests.last.uri.path, '/api/blocks/u-company');
   });
+
+  test('arama alarmı uçları', () async {
+    final repository = ApiSavedSearchRepository(api);
+    final row = {
+      'id': 's-1',
+      'criteria': {
+        'q': null,
+        'type': 'driverWanted',
+        'province': 'İstanbul',
+        'district': ['Kadıköy'],
+        'salaryMin': 45000,
+      },
+      'createdAt': '2026-12-11T09:00:00Z',
+    };
+
+    server.body = [row];
+    final listed = (await repository.list()).single;
+    expect(listed.filter.type, ListingType.driverWanted);
+    expect(listed.filter.districts, ['Kadıköy']);
+    expect(server.requests.last.uri.path, '/api/saved-searches');
+
+    server.body = row;
+    await repository.create(
+      const SearchFilter(province: 'İstanbul', onlyNew: true),
+    );
+    expect(server.requests.last.method, 'POST');
+    expect(server.requests.last.data, {'province': 'İstanbul'});
+
+    server.body = null;
+    await repository.delete('s-1');
+    expect(server.requests.last.method, 'DELETE');
+    expect(server.requests.last.uri.path, '/api/saved-searches/s-1');
+  });
 }

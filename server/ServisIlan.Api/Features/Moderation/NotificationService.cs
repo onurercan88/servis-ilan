@@ -54,6 +54,14 @@ public static class NotificationMessages
     public const string ExpiringTitle = "İlanınızın süresi dolmak üzere";
     public const string ModeratorGrantedTitle = "Moderatör yetkisi verildi";
     public const string ModeratorRevokedTitle = "Moderatör yetkiniz kaldırıldı";
+    public const string SearchMatchTitle = "Aramanıza uygun yeni ilan";
+    public const string SearchMatchesTitle = "Aramanıza uygun yeni ilanlar";
+
+    public static string SearchMatch(string listingTitle) => $"“{listingTitle}” ilanı yayında.";
+
+    /// <summary>Önceki eşleşme bildirimi henüz okunmadıysa yenisi eklenmez, o güncellenir.</summary>
+    public static string SearchMatches(string listingTitle) =>
+        $"Birden fazla yeni ilan aramanıza uyuyor. Sonuncusu: “{listingTitle}”";
 
     /// <summary>İlan yayında: "“…” ilanınız yayına alındı. 14 gün görünecek."</summary>
     public static string Approved(string listingTitle) =>

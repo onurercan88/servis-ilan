@@ -19,7 +19,7 @@ public class DatabaseModelTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await factory.WithDbAsync(async db =>
         {
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-            Assert.Equal(["Initial", "AuthFeatures", "ListingFeatures", "ModerationFeatures", "ReviewSightings", "ReportResolutionAndUserBlocks"], (await db.Database.GetAppliedMigrationsAsync()).Select(m => m[(m.IndexOf('_') + 1)..]).ToArray());
+            Assert.Equal(["Initial", "AuthFeatures", "ListingFeatures", "ModerationFeatures", "ReviewSightings", "ReportResolutionAndUserBlocks", "SavedSearches"], (await db.Database.GetAppliedMigrationsAsync()).Select(m => m[(m.IndexOf('_') + 1)..]).ToArray());
             // Modelde değişiklik yapıp migration eklemeyi unutmak burada kırılır.
             Assert.False(db.Database.HasPendingModelChanges());
         });

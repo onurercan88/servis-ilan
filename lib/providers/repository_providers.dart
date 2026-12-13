@@ -14,6 +14,7 @@ import '../repositories/mock/mock_listing_repositories.dart';
 import '../repositories/mock/mock_moderation_repository.dart';
 import '../repositories/moderation_repository.dart';
 import '../repositories/notification_repository.dart';
+import '../repositories/saved_search_repository.dart';
 import '../repositories/search_repository.dart';
 import '../repositories/user_repository.dart';
 import 'core_providers.dart';
@@ -37,6 +38,12 @@ final blockRepositoryProvider = Provider<BlockRepository>(
   (ref) => _useApi(ref)
       ? ApiBlockRepository(ref.watch(apiClientProvider))
       : MockBlockRepository(ref.watch(mockDatabaseProvider)),
+);
+
+final savedSearchRepositoryProvider = Provider<SavedSearchRepository>(
+  (ref) => _useApi(ref)
+      ? ApiSavedSearchRepository(ref.watch(apiClientProvider))
+      : MockSavedSearchRepository(ref.watch(mockDatabaseProvider)),
 );
 
 final companyRepositoryProvider = Provider<CompanyRepository>(

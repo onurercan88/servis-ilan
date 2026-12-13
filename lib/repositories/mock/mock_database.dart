@@ -28,6 +28,12 @@ class MockDatabase {
 
   /// Kullanıcı engelleri: engelleyen -> (engellenen -> engelleme zamanı).
   final userBlocks = <String, Map<String, DateTime>>{};
+
+  /// Arama alarmları: kullanıcı -> kayıtlı aramaları (en son eklenen önce).
+  final savedSearches = <String, List<SavedSearch>>{};
+
+  /// Alarmları işlenmiş ilanlar: bir ilan yalnızca bir kez duyurulur.
+  final announcedListings = <String>{};
   String? sessionUserId;
   int _sequence = 0;
 
@@ -40,13 +46,16 @@ class MockDatabase {
     final saved = await store.read(_storageKey);
     if (saved != null) {
       try {
-        database._load(jsonDecode(saved) as Map<String, dynamic>);
+        final data = jsonDecode(saved) as Map<String, dynamic>;
+        database._load(data);
         // Onay özelliğinden önce kaydedilmiş veriye demo yönetici hesapları
         // eklenir; mevcut veriler korunur.
         if (!database.accounts.containsKey(demoAdminId)) {
           seedModerationDemo(database);
           await database.save();
         }
+        // Alarm özelliğinden önce kaydedilmiş veri (sunucudaki göç gibi).
+        if (!data.containsKey('announced')) database._markPublished();
         return database;
       } catch (_) {
         // Eski/bozuk veri: örnek verilerle yeniden başla.
@@ -54,8 +63,63 @@ class MockDatabase {
       }
     }
     seedDatabase(database);
+    database._markPublished();
     await database.save();
     return database;
+  }
+
+  /// Zaten onaylı ilanlar duyurulmuş sayılır: düzenlenip yeniden onaylanınca
+  /// "yeni ilan" bildirimi üretmesinler. Yalnızca veri ilk kurulurken çağrılır;
+  /// sonradan onaylananları [announce] kaydeder.
+  void _markPublished() => announcedListings.addAll([
+    for (final listing in listings.values)
+      if (listing.moderation == ModerationStatus.approved) listing.id,
+  ]);
+
+  /// Yayına giren ilanı, süzgeci uyan kullanıcılara bildirir (sunucudaki
+  /// SavedSearchAlerts ile aynı kurallar). İlanı yayınlayan her yol çağırır.
+  void announce(Listing listing) {
+    final now = clock();
+    if (listing.stateAt(now) != ListingState.active ||
+        blockedAccounts.contains(listing.ownerId) ||
+        !announcedListings.add(listing.id)) {
+      return;
+    }
+    for (final MapEntry(key: userId, value: searches)
+        in savedSearches.entries) {
+      if (userId == listing.ownerId ||
+          blockedAccounts.contains(userId) ||
+          (userBlocks[userId]?.containsKey(listing.ownerId) ?? false) ||
+          !searches.any((s) => s.filter.matches(listing, now))) {
+        continue;
+      }
+      // Okunmamış eşleşme bildirimi varsa yenisi eklenmez, o güncellenir.
+      final items = notifications[userId] ??= [];
+      // Demo verideki örnek bildirim alarm bildirimi sayılmaz (kimliği farklı).
+      final index = items.indexWhere(
+        (n) =>
+            n.id.startsWith('alarm-') &&
+            !n.isRead &&
+            !readNotificationIds.contains(n.id),
+      );
+      final previous = index < 0 ? null : items.removeAt(index);
+      notify(
+        userId,
+        AppNotification(
+          id: previous?.id ?? nextId('alarm'),
+          type: NotificationType.savedSearchMatch,
+          title: previous == null
+              ? 'Aramanıza uygun yeni ilan'
+              : 'Aramanıza uygun yeni ilanlar',
+          body: previous == null
+              ? '“${listing.title}” ilanı yayında.'
+              : 'Birden fazla yeni ilan aramanıza uyuyor. '
+                    'Sonuncusu: “${listing.title}”',
+          listingId: listing.id,
+          createdAt: now,
+        ),
+      );
+    }
   }
 
   /// Ağ gecikmesini taklit eder.
@@ -120,6 +184,10 @@ class MockDatabase {
         (k, v) =>
             MapEntry(k, v.map((id, at) => MapEntry(id, at.toIso8601String()))),
       ),
+      'savedSearches': savedSearches.map(
+        (k, v) => MapEntry(k, [for (final s in v) s.toJson()]),
+      ),
+      'announced': announcedListings.toList(),
       'session': sessionUserId,
     }),
   );
@@ -156,6 +224,18 @@ class MockDatabase {
         (id, at) => MapEntry(id, DateTime.parse(at as String)),
       );
     });
+    (json['savedSearches'] as Map<String, dynamic>? ?? const {}).forEach((
+      userId,
+      items,
+    ) {
+      savedSearches[userId] = [
+        for (final item in items as List)
+          SavedSearch.fromJson(item as Map<String, dynamic>),
+      ];
+    });
+    announcedListings.addAll(
+      (json['announced'] as List? ?? const []).cast<String>(),
+    );
     sessionUserId = json['session'] as String?;
   }
 
@@ -168,6 +248,8 @@ class MockDatabase {
     reports.clear();
     blockedAccounts.clear();
     userBlocks.clear();
+    savedSearches.clear();
+    announcedListings.clear();
     sessionUserId = null;
   }
 }

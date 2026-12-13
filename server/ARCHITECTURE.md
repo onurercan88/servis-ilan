@@ -97,7 +97,7 @@ Uç kuralları: `/api/auth/otp` -> `OtpRequest` (IP) + `ISmsDispatcher`; login/r
   sahibinin kod istemesini engelleyebilirdi (`OtpVerifyWithoutChallengeTests`, `OtpVerifyLimitTests`).
 - **Kayıt:** kullanıcı + profil tek işlemde; istemcinin `staffRole` alanı yok sayılır; yönetici yalnızca `Admin:Phones` ile (denetim kaydıyla).
   İl/ilçe sunucuda gömülüdür (`TurkeyLocations`, 81 il / 973 ilçe; `TurkeyLocationsTests` Dart dosyasıyla karşılaştırır). Ad alanlarında telefon yasak.
-- **Hesap silme (KVKK):** ilan, favori, bildirim, anahtar ve dosyalar silinir; kullanıcı satırı anonimleştirilir (telefon serbest kalır), denetim kaydı kişisel veri içermez.
+- **Hesap silme (KVKK):** ilan, favori, bildirim, arama alarmı, anahtar ve dosyalar silinir; kullanıcı satırı anonimleştirilir (telefon serbest kalır), denetim kaydı kişisel veri içermez.
 - **Dosya:** yalnızca JPEG/PNG (içerikten tanınır), 5 MB, üst veri temizlenir (yön korunur), rastgele Guid adı, `/uploads/{ad}`.
   Adres `PublicBaseUrl`'den üretilir, yoksa istek ana bilgisayarından. Başka modüller görsel adresi için `IUploadedImages.ResolveAsync` kullanır
   (yalnızca bizim adreslerimizi kabul eder). Yöneticiye özel `GET /api/admin/sms-usage` kişisel veri içermez; SMS sayaçları ayrıca `Sms:UsageLogIntervalMinutes`'te bir Information olarak günlüğe yazılır.
@@ -125,6 +125,7 @@ Uç kuralları: `/api/auth/otp` -> `OtpRequest` (IP) + `ISmsDispatcher`; login/r
   bölgeler, not, açıklama, araç etiketi) + `OwnerSearch` (katlanmış sahip adı), her kelime AND, Türkçe harf/büyük-küçük duyarsız, `\ % _` kaçışlı LIKE. `OwnerSearch` ad değişince `ListingOwnerSync` ile güncellenir.
 - **Kullanıcı engeli:** `user_blocks` (engelleyen, engellenen; birincil anahtar ikisi). `ListingLifecycle.VisibleTo(db, viewerId)` liste, arama, firma ilanları ve favorilerde engellenenin ilanlarını eler; detay ve `/contact` etkilenmez (tek yönlü).
   Yeni bir ilan listesi ucu eklenirse bu süzgeç de uygulanmalı. Ekleme `block.write:{kullanıcı}` danışma kilidi altında (`Abuse:Listings:MaxBlockedUsers`, 500); ekleme ve çıkarma eşgüçlü. Hesap silmede iki yöndeki kayıtlar silinir.
+- **Arama alarmı:** `saved_searches` (kanonik süzgeç JSON'u + ön eleme için `type`, `province`). `SavedSearchAlerts.TryNotifyAsync` onay KAYDEDİLDİKTEN sonra çağrılır (yetkili onayı, yöneticinin ilan açması/düzenlemesi, yeniden yayınlama); hata onayı bozmaz, günlüğe yazılır. Eşleştirme işlem dışında yapılır; yazım kısa işlemde ve `savedsearch.notify` danışma kilidiyle sıralıdır. İlan `listings.alerted_at` ile bir kez işlenir (göç mevcut onaylı ilanları işlenmiş sayar). Süzme `ListingSearchService.Parse/Apply` ile (aramayla tek kaynak). İlanı yayınlayan yeni bir yol eklenirse o da çağırmalı. Sınır `savedsearch.write:{kullanıcı}` danışma kilidi altında (`Abuse:Listings:MaxSavedSearches`, 3).
 - **Hata kodları (yeni):** `duplicate_listing` (409), `limit_reached` (409). Günlük kota aşımı 429 `rate_limited` + `Retry-After`.
 
 ### Demo veri özelliğinin kuralları (Features/Demo)

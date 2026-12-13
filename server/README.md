@@ -8,8 +8,8 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 
 | Konu | Durum |
 | --- | --- |
-| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1127 test, hepsi geçti (yerel makine, Windows; GitHub CI, Linux; 13 Aralık 2026) |
-| Dart sözleşme testi (`test/contract`, 53 test) | Denendi: yerel sunucuya karşı ve CI'da (`.github/workflows/server.yml`) 53/53 geçti |
+| Sunucu testleri (xunit, gerçek PostgreSQL 17) | Denendi: 1151 test, hepsi geçti (yerel makine, Windows; 13 Aralık 2026). CI'da en son 1127 testlik önceki sürüm koşuldu |
+| Dart sözleşme testi (`test/contract`, 55 test) | Denendi: yerel sunucuya karşı 55/55 geçti. CI'da (`.github/workflows/server.yml`) en son 53 testlik önceki sürüm geçti |
 | OTP kötüye kullanım korumaları (gerçek eşiklerle, canlı sunucu) | Denendi: 21 kontrolün 21'i geçti (aşağıda "Canlı deneme") |
 | `docker compose config` (sözdizimi, zorunlu değişkenler) | Denendi |
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
@@ -164,6 +164,7 @@ Sunucu ayrıca `Sms:UsageLogIntervalMinutes` (15 dk) aralığıyla günlüğe ö
 | Listenin başına dönme | yeniden yayınlama bir ilanı günde en çok 1 kez başa alır | `Abuse:Listings:BumpsPerListingPerDay` |
 | İlan şikayeti | kullanıcı günde 20; aynı numaranın aynı ilana şikâyeti (hesabı yenilese de) 30 gün boyunca ikinci kez kaydedilmez | `Abuse:Quotas:ReportPerDay` |
 | Favori | kullanıcı başına en çok 500 | `Abuse:Listings:MaxFavorites` |
+| Arama alarmı | kullanıcı başına en çok 3 | `Abuse:Listings:MaxSavedSearches` |
 | Yönetici kullanıcı araması | saatte 300 | `Abuse:Moderation:AdminSearchPerHour` |
 | İstek gövdesi | JSON 1 MB, yükleme 5 MB + 64 KB; en az 240 bayt/sn gövde hızı (yavaş istemci), başlık 10 sn, istek 30 sn (yükleme 60 sn) | `Abuse:Http:*`, `Uploads:MaxBytes` |
 | Veritabanı sorgu süresi | 5 sn | `Abuse:Http:DbCommandTimeoutSeconds` |
@@ -245,6 +246,7 @@ Hata gövdesi `{ "code": "...", "message": "Türkçe mesaj" }` biçimindedir (do
 | `GET /api/admin/moderators`, `/users`, `PUT /users/{id}/moderator` | yönetici | yazma, arama saatte 300 | 200, 400, 401, 403, 404, 429 |
 | `GET /api/admin/users/blocked`, `PUT /users/{id}/blocked` | yönetici | yazma (PUT) | 200, 400, 401, 403, 404 |
 | `GET /api/blocks`, `PUT/DELETE /api/blocks/{userId}` | oturum | yazma, en çok 500 | 200/204, 400, 401, 404, 409 `limit_reached` |
+| `GET/POST /api/saved-searches`, `DELETE /{id}` | oturum | yazma, en çok 3 | 200/204, 400, 401, 409 `limit_reached` |
 | `GET /api/admin/sms-usage` | yönetici | genel | 200, 401, 403 |
 
 ## Güvenlik kararları
