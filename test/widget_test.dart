@@ -557,6 +557,64 @@ void main() {
     },
   );
 
+  testWidgets(
+    'arama alarmı: kurulur, ilan onaylanınca bildirim gelir, silinir',
+    variant: ios,
+    (tester) async {
+      await pumpApp(tester);
+      await login(tester, 'Şoför');
+
+      // Ana sayfadaki kategori aramayı süzgeçle açar.
+      await tapOn(tester, find.text('Araç aranıyor').first);
+      await tapOn(tester, find.text('Bu arama için haber ver'));
+      expect(find.text('Haber vereceğiz · Yönet'), findsOneWidget);
+      await snapshot('alarm-kuruldu');
+
+      await tapOn(tester, find.text('Haber vereceğiz · Yönet'));
+      expect(find.text('Hesap Ayarları'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Aramayı sil'),
+        200,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await snapshot('alarm-ayarlar');
+      await tapOn(tester, find.byType(BackButton));
+
+      // Firma ilan verir, yönetici onaylar.
+      await logout(tester);
+      await login(tester, 'Firma');
+      await _submitVehicleListing(tester);
+      await tapOn(tester, find.byType(BackButton));
+      await logout(tester);
+      await login(tester, 'Yönetici');
+      await _openQueue(tester);
+      await tapOn(tester, find.text(_newListingTitle));
+      await tapOn(tester, find.widgetWithText(FilledButton, 'Onayla'));
+      await tapOn(tester, find.widgetWithText(TextButton, 'Onayla'));
+      await tapOn(tester, find.byType(BackButton));
+      await logout(tester);
+
+      // Alarm sahibine haber gelir; dokununca ilan açılır.
+      await login(tester, 'Şoför');
+      await _openNotifications(tester);
+      expect(find.text('Aramanıza uygun yeni ilan'), findsOneWidget);
+      await snapshot('alarm-bildirim');
+      await tapOn(tester, find.text('Aramanıza uygun yeni ilan'));
+      expect(find.text('İlan Detayı'), findsOneWidget);
+      expect(find.text(_newListingTitle), findsOneWidget);
+
+      // Alarm silinince düğme yeniden kurmayı önerir.
+      await tapOn(tester, find.byType(BackButton));
+      await tapOn(tester, find.byType(BackButton));
+      await tapOn(tester, navigationItem('İlan Ara'));
+      await tapOn(tester, find.text('Haber vereceğiz · Yönet'));
+      await tapOn(tester, find.byTooltip('Aramayı sil'));
+      expect(find.byTooltip('Aramayı sil'), findsNothing);
+      await tapOn(tester, find.byType(BackButton));
+      expect(find.text('Bu arama için haber ver'), findsOneWidget);
+    },
+  );
+
   testWidgets('sıradan kullanıcı Yönetim bölümünü görmez', variant: ios, (
     tester,
   ) async {
