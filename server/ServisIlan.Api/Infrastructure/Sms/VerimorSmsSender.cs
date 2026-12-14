@@ -1,5 +1,6 @@
 using System.Net;
-using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using ServisIlan.Api.Infrastructure.Options;
@@ -49,7 +50,9 @@ public sealed partial class VerimorSmsSender(
         try
         {
             using var client = httpClients.CreateClient(ClientName);
-            response = await client.PostAsJsonAsync(new Uri($"{verimor.EffectiveBaseUrl}/v2/otp"), payload, timeout.Token);
+            // Gövde hazır metin olarak verilir: istek Content-Length ile gider (belgedeki örnekler gibi), parçalı değil.
+            using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            response = await client.PostAsync(new Uri($"{verimor.EffectiveBaseUrl}/v2/otp"), content, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -69,14 +72,42 @@ public sealed partial class VerimorSmsSender(
                 return;
             }
 
+            // 401 ve 403'ün birkaç sebebi vardır; Verimor'un düz metin açıklaması sebebi (403'te isteğin geldiği IP'yi) söyler.
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                var reply = await ReadReplyAsync(response, [verimor.Username, verimor.Password, phone, code], cancellationToken);
+                var reason = response.StatusCode == HttpStatusCode.Unauthorized
+                    ? "Verimor isteği reddetti (401): kullanıcı adı/API şifresi yanlış, izinli IP tanımlı değil ya da API kullanımı kapalı."
+                    : "Verimor bu sunucunun IP adresine izin vermiyor (403).";
+                throw new SmsSendException(reply is null ? reason : $"{reason} Yanıt: {reply}");
+            }
+
             var detail = await ReadErrorCodeAsync(response, cancellationToken);
             throw new SmsSendException(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => "Verimor kimlik bilgileri reddedildi (401).",
-                HttpStatusCode.Forbidden => "Verimor bu sunucunun IP adresine izin vermiyor (403).",
                 HttpStatusCode.TooManyRequests => "Verimor hız sınırı aşıldı (429).",
                 _ => $"Verimor hata verdi ({(int)response.StatusCode}){(detail is null ? "" : ": " + detail)}.",
             });
+        }
+    }
+
+    /// <summary>401/403 açıklaması tek satıra indirilip kısaltılır; içinde kimlik bilgisi, telefon ya da kod geçiyorsa hiç alınmaz.</summary>
+    private static async Task<string?> ReadReplyAsync(HttpResponseMessage response, string[] secrets, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var text = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (text.Length == 0 || secrets.Any(secret => secret.Length > 0 && text.Contains(secret, StringComparison.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
+            return text.Length <= 150 ? text : text[..150];
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        {
+            return null;
         }
     }
 

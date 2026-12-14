@@ -188,6 +188,32 @@ public class VerimorSmsSenderTests
         Assert.Contains("400", exception.Message);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "Hesabınızda izinli IP ayarları yapılmamış")]
+    [InlineData(HttpStatusCode.Forbidden, "İzinsiz DNS veya İzinsiz IP: 203.0.113.7\n")]
+    public async Task The_explanation_of_401_and_403_is_kept_for_the_log(HttpStatusCode status, string body)
+    {
+        var (sender, _, _, _) = Build((_, _) => Respond(status, body));
+
+        var exception = await Assert.ThrowsAsync<SmsSendException>(() => sender.SendOtpAsync("5321234567", "482913", CancellationToken.None));
+
+        Assert.Contains(body.Trim(), exception.Message);
+    }
+
+    [Fact]
+    public async Task An_explanation_that_echoes_secrets_is_dropped()
+    {
+        foreach (var secret in new[] { Username, Password, "905321234567", "482913" })
+        {
+            var (sender, _, _, _) = Build((_, _) => Respond(HttpStatusCode.Unauthorized, $"reddedildi: {secret}"));
+
+            var exception = await Assert.ThrowsAsync<SmsSendException>(() => sender.SendOtpAsync("5321234567", "482913", CancellationToken.None));
+
+            Assert.DoesNotContain("reddedildi:", exception.Message);
+            Assert.Contains("401", exception.Message);
+        }
+    }
+
     [Fact]
     public async Task A_slow_provider_times_out_as_SmsSendException_within_the_configured_time()
     {

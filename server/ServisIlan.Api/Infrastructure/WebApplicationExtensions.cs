@@ -27,6 +27,12 @@ public static class WebApplicationExtensions
             logger.LogWarning("Sms:Provider=console: doğrulama SMS'i gönderilmez; yalnızca Auth:ReviewAccounts girebilir.");
         }
 
+        if (string.Equals(app.Services.GetRequiredService<IOptions<SmsOptions>>().Value.Provider.Trim(), SmsOptions.ProviderVerimor, StringComparison.OrdinalIgnoreCase) &&
+            app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.HasFixedOtpCode)
+        {
+            logger.LogWarning("Auth:FixedOtpCode dolu: kod sabittir, Sms:Provider=verimor olsa da SMS GÖNDERİLMEZ.");
+        }
+
         if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOnStartup)
         {
             await using var scope = app.Services.CreateAsyncScope();
