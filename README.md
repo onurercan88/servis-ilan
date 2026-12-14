@@ -79,10 +79,10 @@ Release derlemesi (`flutter build apk --release`) **JDK 21** ister: JDK 17 ile A
 
 #### Release imzası
 
-`android/key.properties` varsa release paketleri oradaki anahtarla, yoksa debug anahtarıyla imzalanır (Google Play debug imzalı paketi kabul etmez). Yükleme anahtarı bir kez üretilir; `keytool` Android Studio ile gelir ve parolayı sorar (Studio başka yere kuruluysa yolu değiştirin). Anahtar dosyasını ve parolayı yedekleyin, depoya koymayın.
+`android/key.properties` varsa release paketleri oradaki anahtarla, yoksa debug anahtarıyla imzalanır (Google Play debug imzalı paketi kabul etmez). Yükleme anahtarı bir kez üretilir; `keytool` Android Studio ile gelir ve parolayı sorar (Studio başka yere kuruluysa yolu değiştirin). Anahtar dosyasını ve parolayı yedekleyin, depoya koymayın. `-dname` verilmezse `keytool` adınızı sorar ve yazdığınız bilgi paketin sertifikasına girer.
 
 ```powershell
-& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore $env:USERPROFILE\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore $env:USERPROFILE\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload -dname "CN=Servisciler Burada"
 ```
 
 Ardından `android/key.properties` (git'e girmez) oluşturulur; yolda `/` kullanın, iki parola aynıdır:
@@ -120,6 +120,56 @@ C:\src\flutter\bin\flutter.bat analyze
 ```powershell
 C:\src\flutter\bin\flutter.bat test
 ```
+
+## Test dağıtımı (TestFlight ve Google Play)
+
+İki iş akışı Actions sekmesinden elle başlatılır (Run workflow, `main` dalı). API adresi boş bırakılırsa uygulama örnek veriyle derlenir: sunucu gerekmez, ama herkes yalnızca kendi telefonundaki veriyi görür. Sürüm numarası iş akışının koşu numarasıdır. Hesaplar henüz açılmadığından imzalama ve yükleme adımları denenmedi; ilk çalıştırmada hata çıkabilir.
+
+Anahtarlar GitHub'da depo sırrı olarak saklanır, dosyalara yazılmaz. `gh secret set AD` komutu değeri sorar; dosyalar aşağıdaki biçimle kaydedilir.
+
+### TestFlight (iPhone)
+
+Bir kez:
+
+1. [Apple Developer Program](https://developer.apple.com/programs/enroll/) üyeliği (yıllık 99 ABD doları).
+2. developer.apple.com > Certificates, Identifiers & Profiles > Identifiers: `com.serviscilerburada.app` için App ID (Explicit). Ek yetenek seçmeyin.
+3. App Store Connect > Apps > yeni uygulama: iOS, ad, ana dil Türkçe, bu paket kimliği ve bir SKU.
+4. App Store Connect > Users and Access > Integrations > App Store Connect API: erişim isteyin, sonra **Admin** rollü bir Team Key oluşturun. `.p8` dosyası yalnızca bir kez indirilir; depo klasörünün dışında saklayın. Key ID ve Issuer ID'yi not edin. Team ID, developer.apple.com hesabının Membership bölümündedir.
+5. Sırları kaydedin (`AuthKey_KIMLIK.p8` yerine indirdiğiniz dosya):
+
+```powershell
+gh secret set APPLE_TEAM_ID --repo onurercan88/servis-ilan
+gh secret set ASC_KEY_ID --repo onurercan88/servis-ilan
+gh secret set ASC_ISSUER_ID --repo onurercan88/servis-ilan
+gh secret set ASC_KEY_BASE64 --repo onurercan88/servis-ilan --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\Downloads\AuthKey_KIMLIK.p8")))
+```
+
+Her sürümde:
+
+1. Actions > **TestFlight yüklemesi** > Run workflow.
+2. App Store Connect > TestFlight'ta paket işlenince şifreleme sorusunu yanıtlayın. Uygulama şifrelemeyi yalnızca standart HTTPS için kullanır; beyan size aittir.
+3. Dahili gruba test edecekleri ekleyin. Dahili testçi App Store Connect kullanıcınız olmalıdır (en çok 100) ve Apple incelemesi yoktur. Bağlantıyla davet (dış test) inceleme ister; ondan önce deneme yazıları ve taslak metinler kaldırılmalıdır.
+
+### Google Play dahili test (Android)
+
+Bir kez:
+
+1. Play Console hesabı (bir kez 25 ABD doları; kimlik doğrulaması ve gerçek bir Android telefon ister).
+2. Play Console'da uygulamayı oluşturun.
+3. [Yükleme anahtarını](#release-imzası) (takma ad `upload`) üretin ve sırları kaydedin:
+
+```powershell
+gh secret set ANDROID_KEYSTORE_BASE64 --repo onurercan88/servis-ilan --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\upload-keystore.jks")))
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo onurercan88/servis-ilan
+```
+
+Her sürümde:
+
+1. Actions > **Google Play paketi** > Run workflow; bitince `servisciler-aab` çıktısını indirip zip'i açın (3 gün saklanır).
+2. Play Console > Testing > Internal testing > yeni sürüm: `app-release.aab` dosyasını yükleyin. Testers sekmesinde e-posta listesi oluşturup davet bağlantısını gönderin.
+3. Telefonda elle kurulmuş deneme APK'sı varsa önce kaldırılmalıdır (imzaları farklıdır).
+
+İsteğe bağlı otomatik yükleme (ilk paket elle yüklendikten sonra): Google Cloud'da bir proje açıp **Google Play Android Developer API**'yi etkinleştirin, bir hizmet hesabı ve JSON anahtarı oluşturun; Play Console > Users and permissions bölümünde hizmet hesabının e-postasını davet edip test kanalına sürüm yayınlama izni verin. JSON dosyasını `PLAY_SERVICE_ACCOUNT_BASE64` sırrına (yukarıdaki dosya biçimiyle) kaydedin ve akışı **Dahili teste yükle** işaretli çalıştırın. Uygulama henüz Google onayından geçmediyse **taslak** işaretli kalır ve sürüm Play Console'dan yayınlanır.
 
 ## Demo hesaplar
 
