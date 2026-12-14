@@ -12,6 +12,9 @@
 	<array>
 		<string>tr</string>
 	</array>
+	<!-- Yalnızca standart HTTPS; Fransa App Store'unda dağıtılmaz (README, Test dağıtımı). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Uygulama kamerayı açmaz; fotoğraflar galeriden seçilir.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

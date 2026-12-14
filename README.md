@@ -123,8 +123,7 @@ C:\src\flutter\bin\flutter.bat test
 
 ## Test dağıtımı (TestFlight ve Google Play)
 
-İki iş akışı Actions sekmesinden elle başlatılır (Run workflow, `main` dalı). API adresi boş bırakılırsa uygulama örnek veriyle derlenir: sunucu gerekmez, ama herkes yalnızca kendi telefonundaki veriyi görür. Sürüm numarası iş akışının koşu numarasıdır. İmzalama ve yükleme adımları gerçek anahtarlarla henüz denenmedi; ilk çalıştırmada hata çıkabilir.
-
+İki iş akışı Actions sekmesinden elle başlatılır (Run workflow, `main` dalı). API adresi boş bırakılırsa uygulama örnek veriyle derlenir: sunucu gerekmez, ama herkes yalnızca kendi telefonundaki veriyi görür. Sürüm numarası iş akışının koşu numarasıdır.
 Anahtarlar GitHub'da depo sırrı olarak saklanır, dosyalara yazılmaz. `gh secret set AD` komutu değeri sorar; dosyalar aşağıdaki biçimle kaydedilir.
 
 ### TestFlight (iPhone)
@@ -149,7 +148,7 @@ gh secret set ASC_KEY_BASE64 --repo onurercan88/servis-ilan --body ([Convert]::T
 Her sürümde:
 
 1. Actions > **TestFlight yüklemesi** > Run workflow.
-2. App Store Connect > TestFlight'ta paket işlenince şifreleme sorusunu yanıtlayın. Uygulama şifrelemeyi yalnızca standart HTTPS için kullanır; beyan size aittir.
+2. Şifreleme sorusu `Info.plist` içindeki `ITSAppUsesNonExemptEncryption = false` ile yanıtlanır (yalnızca standart HTTPS; beyan size aittir). Bu yanıt uygulamanın **Fransa'da dağıtılmamasına** dayanır: mağaza yayınından önce App Store Connect > Pricing and Availability bölümünden Fransa'yı çıkarın. Fransa eklenecekse anahtarı kaldırın ve Fransız şifreleme beyanını yükleyin.
 3. Dahili gruba test edecekleri ekleyin. Dahili testçi App Store Connect kullanıcınız olmalıdır (en çok 100) ve Apple incelemesi yoktur. Bağlantıyla davet (dış test) inceleme ister; ondan önce deneme yazıları ve taslak metinler kaldırılmalıdır.
 
 ### Google Play dahili test (Android)
