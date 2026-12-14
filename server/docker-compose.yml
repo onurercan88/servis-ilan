@@ -53,8 +53,8 @@ services:
       Sms__Verimor__Password: ${VERIMOR_PASSWORD:-}
       Sms__Verimor__SourceAddr: ${VERIMOR_SOURCE_ADDR:-}
       Sms__AutofillDomain: ${SMS_AUTOFILL_DOMAIN:-}
-      Sms__HourlyLimit: ${SMS_HOURLY_LIMIT:-300}
-      Sms__DailyLimit: ${SMS_DAILY_LIMIT:-2000}
+      Sms__HourlyLimit: ${SMS_HOURLY_LIMIT:-60}
+      Sms__DailyLimit: ${SMS_DAILY_LIMIT:-200}
       # Caddy bu ağdadır; X-Forwarded-For yalnızca buradan gelirse gerçek istemci adresi sayılır (aşağıdaki ağ alt ağıyla aynı olmalı).
       Proxy__KnownNetworks__0: 172.28.0.0/24
       Uploads__Path: /data/uploads

@@ -15,7 +15,7 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
 | Docker imajı derlemesi ve Production ayarlarıyla açılış | Denendi: CI'ın `docker` işinde imaj derlendi, kapsayıcı root olmayan kullanıcıyla açıldı ve sağlık denetiminden geçti |
 | `docker compose up` ve Caddy | Denendi: CI'ın `docker` işinde `localhost` için, Caddy'nin kendi sertifikasıyla. Gerçek alan adı ve Let's Encrypt **denenmedi** |
-| Gerçek Verimor SMS gönderimi | **Denenmedi** (hesap yok; gönderici sahte HTTP yanıtlarıyla test edildi) |
+| Gerçek Verimor SMS gönderimi | **Denenmedi** (onay 14 Aralık 2026'da geldi; gönderici sahte HTTP yanıtlarıyla test edildi). Denemek için aşağıda "Bilgisayardan gerçek SMS denemesi" |
 | Gerçek cihaz (iOS/Android) ile sunucu | **Denenmedi** |
 | `yedek.sh` ve geri yükleme | Denendi: CI'ın `docker` işinde, hacimler silinip yedekten geri yüklenerek |
 | VPS kurulum adımları, cron | **Denenmedi**, belgelenmiştir; ilk kurulumda adım adım doğrulayın |
@@ -29,7 +29,7 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 docker run -d --name servis-ilan-pg -p 54329:5432 \
   -e POSTGRES_PASSWORD='<appsettings.Development.json parolası>' -e POSTGRES_DB=servis_ilan postgres:17-alpine
 
-# 2) Sunucu (Development: açılışta veritabanını kurar, SMS konsola yazılır, sabit kod 123456)
+# 2) Sunucu (Development: açılışta veritabanını kurar; sabit kod 123456, SMS gönderilmez)
 cd server
 dotnet run --project ServisIlan.Api --urls http://localhost:5290
 
@@ -40,8 +40,8 @@ dotnet test ServisIlan.slnx
 
 `TEST_DB_CONNECTION` yalnızca sunucu bağlantısıdır (`Host=...;Port=...;Username=...;Password=...`), `Database` alanı yok sayılır.
 
-Geliştirme için `ASPNETCORE_ENVIRONMENT=Development` ile `appsettings.Development.json` okunur (sabit kod `123456`, yönetici `5000000000`, SMS konsola yazılır:
-`[GELİŞTİRME SMS] ... kodu: NNNNNN`). Üretimde bu değerlerin hiçbiri kullanılamaz: sıkı doğrulama açılışta uygulamayı durdurur (aşağıda).
+Geliştirme için `ASPNETCORE_ENVIRONMENT=Development` ile `appsettings.Development.json` okunur (sabit kod `123456`, yönetici `5000000000`, SMS sağlayıcı `console`).
+Sabit kod doluyken hiçbir SMS üretilmez; kapatılırsa (`Auth__FixedOtpCode=' '`, tek boşluk) `console` sağlayıcısı kodu günlüğe yazar: `[GELİŞTİRME SMS] ... kodu: NNNNNN`. Üretimde bu değerlerin hiçbiri kullanılamaz: sıkı doğrulama açılışta uygulamayı durdurur (aşağıda).
 
 ## Demo veri (yalnızca geliştirme)
 
@@ -111,7 +111,7 @@ Bir istek aşağıdaki katmanların hepsinden geçmeden SMS gitmez. Aşan istek 
 | Aynı ağdan aynı telefona SMS | günde 5 (tek ağ, numarasını bildiği birinin günlük hakkını bitiremez) | `Abuse:Sms:PhonePerNetworkPerDay` |
 | Ağ başına SMS | saatte 10, günde 30 | `Abuse:Sms:NetworkPerHour`, `NetworkPerDay` |
 | Ağ başına FARKLI telefon | saatte 5, günde 10; aşılınca ağ 60 dk engellenir | `Abuse:Sms:NetworkDistinctPhonesPerHour`, `NetworkDistinctPhonesPerDay`, `NetworkBlockMinutes` |
-| Tüm uygulama harcama tavanı | saatte 300, günde 2000 (kayan pencere); aşılınca herkese 503 `sms_unavailable` | `Sms:HourlyLimit`, `Sms:DailyLimit` |
+| Tüm uygulama harcama tavanı | saatte 300, günde 2000 (kod varsayılanı; `.env.example` ve compose 60 / 200 ile başlar; kayan pencere); aşılınca herkese 503 `sms_unavailable` | `Sms:HourlyLimit`, `Sms:DailyLimit` |
 | Devre kesici (SMS pompalama belirtisi) | son 60 dk'da en az 50 SMS gitmişse ve doğrulanan oranı %10'un altındaysa yeni telefonlara SMS durur | `Sms:CircuitBreaker:Enabled`, `WindowMinutes`, `MinRequests`, `MinSuccessRate` |
 | Engelli numaralar | boş liste | `Sms:BlockedPhones` |
 | Operatör öneki (isteğe bağlı katı mod) | boş = hepsi | `Sms:AllowedPrefixes` (ör. `50`, `53`, `54`, `55`) |
@@ -208,7 +208,7 @@ Production ve Staging ortamında açılışta sıkı doğrulama vardır; kural i
 | `PublicBaseUrl` | hayır | evet | `https://` ile başlamalı; yüklenen dosyaların mutlak adresleri bununla üretilir |
 | `Sms:Provider` | hayır | evet | `verimor` ya da `console`. `console` yalnızca inceleme hesabına izin verir (kimseye SMS gitmez) |
 | `Sms:Verimor:Username`, `Password`, `SourceAddr` | evet (ilk ikisi) | `verimor` ise evet | Doldurulmazsa ya da `DEGISTIR` yer tutucusu kalırsa açılış hatası. `BaseUrl` (https), `DataCoding` (`0/1/2`), `TimeoutSeconds` (8) isteğe bağlı |
-| `Sms:HourlyLimit`, `Sms:DailyLimit` | hayır | önerilir | Harcama tavanı: 300 / 2000. Günlük, saatlikten küçük olamaz |
+| `Sms:HourlyLimit`, `Sms:DailyLimit` | hayır | önerilir | Harcama tavanı: kod varsayılanı 300 / 2000, `.env.example` ve compose 60 / 200. Günlük, saatlikten küçük olamaz |
 | `Sms:BlockedPhones`, `AllowedPrefixes`, `AutofillDomain` | hayır | hayır | Boş varsayılanlar |
 | `Sms:CircuitBreaker:*` | hayır | hayır | Açık gelir (`Enabled=true`) |
 | `Uploads:Path` | hayır | evet (kalıcı birim) | Varsayılan `uploads` (içerik köküne göre). Docker imajında `/data/uploads` |
@@ -276,8 +276,10 @@ Bir numarayı listeden çıkarmak mevcut yönetici yetkisini OTOMATİK geri alma
 Gönderici `Sms:Provider=verimor` ile Verimor'un OTP uç noktasını (`POST https://sms.verimor.com.tr/v2/otp`, belge: <https://docs.verimor.com.tr/developer/sms/otp>) kullanır.
 Hata (kimlik, kredi, IP, zaman aşımı) istemciye 503 `sms_unavailable` olarak döner, ayrıntı yalnızca günlüğe (kimlik bilgisi ve numara olmadan) yazılır.
 
-1. Verimor hesabı açın, SMS kredisi yükleyin ve **gönderici başlığını (header)** onaylatın (onay süresi sürebilir; onaysız başlıkla gönderim reddedilir).
-2. Verimor panelinde API kullanıcı adı ve parolasını (panel parolası değil, API için tanımlananı) alın; panelde **sunucunun çıkış IP'sini izinli listeye ekleyin** (VPS'in genel IPv4'ü; aksi halde 403).
+1. Verimor hesabı açın, SMS kredisi yükleyin ve **gönderici başlığını (header)** onaylatın: en çok 11 karakter, en az bir harf, Türkçe harf yok. Onaylı başlık olmadan gönderim
+   yapılmaz; başvuru "KEP Onayı Bekliyor" durumuna düşerse 30 gün içinde KEP adresinden onaylanmalıdır (<https://docs.verimor.com.tr/developer/sms/sms-basligi>).
+2. Verimor panelinde (OİM > SMS Hizmeti > SMS Ayarlarım) API şifresini oluşturun (panel şifresi değil) ve **gönderen makinenin genel IPv4 adresini izinli listeye ekleyin**
+   (sunucuda VPS'inki, bilgisayardan denemede evinizin internet bağlantısınınki). Liste boşsa 401, adres tutmuyorsa 403 döner; Verimor'un açıklaması sunucu günlüğüne yazılır.
 3. `.env` içine `SMS_PROVIDER=verimor`, `VERIMOR_USERNAME`, `VERIMOR_PASSWORD`, `VERIMOR_SOURCE_ADDR` yazın ve API'yi yeniden başlatın (`docker compose up -d`).
 4. Yönetici hesabıyla bir deneme yapın, ardından `GET /api/admin/sms-usage` ile `SentLastHour`/`FailedLastHour` değerlerine bakın.
 5. `SMS_AUTOFILL_DOMAIN` **boş kalsın**. Doluyken mesaja `@alanadi #kod` eklenir ve iPhone kodu yalnızca o alan adıyla ilişkilendirilmiş uygulamada önerir;
@@ -289,6 +291,17 @@ Uyarılar:
 - `Sms:Provider=console` ile dağıtılırsa kimseye SMS gitmez; yalnızca `Auth:ReviewAccounts` hesabı girebilir (diğer numaralarda uygulama "kod gönderildi" der ama kod gelmez). Sadece inceleme/prova için.
 - Sınırları (`Sms:HourlyLimit`, `DailyLimit`) kredi bakiyenize ve beklenen gerçek kullanıma göre ayarlayın; aşıldığında herkes 503 alır.
 - Kredinin bitmesi 503 olarak görünür; panelden bakiye uyarısı kurun.
+
+### Bilgisayardan gerçek SMS denemesi
+
+Sunucu kurmadan, yalnızca kendi telefonunuza bir doğrulama kodu göndermek için (Docker çalışıyor ve yukarıdaki `servis-ilan-pg` kapsayıcısı var olmalı). Depo kökünden:
+
+```powershell
+.\server\sms-deneme.ps1
+```
+
+Betik Verimor kullanıcı adı, API şifresi, başlık ve telefonu sorar (hiçbiri dosyaya ya da komut geçmişine yazılmaz), sabit kodu kapatır, sunucuyu açar, kodu ister,
+gelen kodu doğrular ve sunucuyu kapatır. Bir SMS kredisi harcar. Elle denemek isterseniz `dotnet run` öncesinde `Auth__FixedOtpCode=' '` vermeyi unutmayın; yoksa SMS hiç gönderilmez.
 
 **App Store / Play inceleme hesabı:** inceleyici gerçek SMS alamaz. `Auth:ReviewAccounts` ile tek bir telefon + 6 haneli sabit kod tanımlanır. `.env` değil, isteğe bağlı bir
 `docker-compose.override.yml` ile verin (boş bir ortam değişkeni Linux'ta "tanımlı ama boş" sayılır ve açılış doğrulamasını bozar, bu yüzden `.env.example`'da yoktur):
