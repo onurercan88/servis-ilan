@@ -77,6 +77,23 @@ C:\src\flutter\bin\flutter.bat run
 
 Release derlemesi (`flutter build apk --release`) **JDK 21** ister: JDK 17 ile Android Gradle eklentisinin lint adımı çöker (GitHub Actions'ta görüldü). Android Studio'nun kendi JDK'si 21'dir; ayrı JDK kullanıyorsanız 21'i seçin.
 
+#### Release imzası
+
+`android/key.properties` varsa release paketleri oradaki anahtarla, yoksa debug anahtarıyla imzalanır (Google Play debug imzalı paketi kabul etmez). Yükleme anahtarı bir kez üretilir; `keytool` Android Studio ile gelir ve parolayı sorar (Studio başka yere kuruluysa yolu değiştirin). Anahtar dosyasını ve parolayı yedekleyin, depoya koymayın.
+
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore $env:USERPROFILE\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Ardından `android/key.properties` (git'e girmez) oluşturulur; yolda `/` kullanın, iki parola aynıdır:
+
+```properties
+storeFile=C:/Users/KULLANICI/upload-keystore.jks
+storePassword=PAROLA
+keyAlias=upload
+keyPassword=PAROLA
+```
+
 ### Android doğrulaması (GitHub Actions)
 
 `.github/workflows/android.yml` iki işi ucuz Linux makinesinde, birbirinden bağımsız çalıştırır:
@@ -84,7 +101,7 @@ Release derlemesi (`flutter build apk --release`) **JDK 21** ister: JDK 17 ile A
 1. **Android derleme:** debug APK, release APK (R8 küçültmesiyle) ve release AAB derlenir; boyutlar iş özetine yazılır.
 2. **Android emülatör:** API 34, x86_64, Pixel 2 profilli emülatörde `integration_test/app_flow_test.dart` akışları `flutter drive` ile koşar; ekran görüntüleri ve `logcat` `android-emulator` adlı çıktı olarak saklanır.
 
-Akış testleri `variant: ios` ile yazıldığından Android emülatöründe de iOS davranışını taklit eder; amaç, uygulamanın gerçek Android motorunda ve eklentileriyle açılıp akışları tamamlayabildiğini görmektir. Android'e özgü görünüm ve davranış (geri tuşu, sistem yazı boyutu, klavye) gerçek telefonda denenmelidir. Release derlemesi şimdilik debug anahtarıyla imzalanır ([yayın öncesi](#yayın-öncesi-yapılacaklar)).
+Akış testleri `variant: ios` ile yazıldığından Android emülatöründe de iOS davranışını taklit eder; amaç, uygulamanın gerçek Android motorunda ve eklentileriyle açılıp akışları tamamlayabildiğini görmektir. Android'e özgü görünüm ve davranış (geri tuşu, sistem yazı boyutu, klavye) gerçek telefonda denenmelidir. CI'da yükleme anahtarı yoktur: release paketleri debug anahtarıyla imzalanır; AAB bu anahtarı `key.properties` üzerinden alarak [yayın yolunu](#release-imzası) da dener.
 
 ### Windows'ta hızlı önizleme (web)
 
@@ -463,8 +480,8 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 
 - [ ] Gerçek iPhone'da deneme (ekran klavyesi, telefon araması, WhatsApp, fotoğraf seçme; HEIC çekilmiş bir fotoğraf dahil)
 - [ ] Android'de gerçek telefonda deneme (derleme ve emülatör akışı için [`android.yml`](#android-doğrulaması-github-actions) sonucuna bakın)
-- [ ] Android yükleme anahtarı (upload keystore) ve release imzalaması (şu an release derlemesi debug anahtarıyla imzalanıyor)
-- [ ] iPad kararı: iOS hedefi şu an iPhone + iPad. Ya iPad'de de denenip mağaza görselleri hazırlanmalı ya da hedef yalnızca iPhone yapılmalı
+- [ ] Android yükleme anahtarı (upload keystore): imzalama ayarı hazır, anahtarı üretip `android/key.properties` yazmak kaldı ([Release imzası](#release-imzası))
+- [x] iPad kararı: iOS hedefi yalnızca iPhone, iPad'e ayrı mağaza görseli gerekmez. Uygulama iPad'de iPhone uyumluluk kipinde açılır (App Store incelemesi orada da deneyebilir). iPad desteği sonradan eklenebilir; yayınlandıktan sonra ise kaldırılamaz
 - [x] Sunucuda çıkışta anahtarı iptal eden uç, uygulamadan çağrılması ve anahtarlara geçerlilik süresi (yerel sunucuda denendi)
 - [x] `POST /api/files`: anahtarsız yükleme sınırlarla kabul ediliyor, hiçbir kayda bağlanmayan dosyalar temizleniyor
 - [ ] İlk yönetici: arayüzden yönetici yetkisi verilemez; sunucu kurulumunda `Admin:Phones` ayarına gerçek numara yazılmalı. Demo yöneticisi (0500 000 00 00) gerçek sunucuda bulunmamalıdır

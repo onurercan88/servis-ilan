@@ -1,8 +1,8 @@
 # Geliştirme Windows'ta yapıldığı ve bu makinede Android SDK olmadığı için
 # Android derlemesi ve emülatör testi GitHub'ın Linux makinesinde doğrulanır.
 # Analiz ve birim testleri ios.yml'deki "test" işinde zaten çalıştığından burada
-# tekrarlanmaz. İmzalama anahtarı ve gizli anahtar gerekmez (release derlemesi
-# android/app/build.gradle.kts'deki gibi debug anahtarıyla imzalanır).
+# tekrarlanmaz. İmzalama anahtarı ve gizli anahtar gerekmez: release paketleri
+# makinenin debug anahtarıyla imzalanır (bkz. android/app/build.gradle.kts).
 name: Android derlemesi
 
 on:
@@ -67,8 +67,18 @@ jobs:
       - name: Release APK derle (R8 ile)
         run: flutter build apk --release
 
-      - name: Release AAB derle
-        run: flutter build appbundle --release
+      # Yayında kullanılacak android/key.properties yolu da denensin: aynı debug
+      # anahtarı (gizli değil) bu kez dosyadan verilir.
+      - name: Release AAB derle (key.properties ile)
+        run: |
+          store=$(cd android && ./gradlew --console=plain :app:signingReport |
+            awk '/^Variant: debug$/ { f = 1 } f && /^Store: / { print $2; exit }')
+          printf 'storeFile=%s\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n' \
+            "$store" > android/key.properties
+          flutter build appbundle --release
+          # Release, debug'a geri düşmeden dosyadaki ayarı kullanmış olmalı.
+          (cd android && ./gradlew --console=plain :app:signingReport) |
+            grep -A1 -x 'Variant: release' | grep -x 'Config: release'
 
       - name: Paket boyutlarını yaz
         run: |
