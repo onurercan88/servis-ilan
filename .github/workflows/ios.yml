@@ -98,8 +98,9 @@ jobs:
 
       # Masaüstü testlerindeki akışların aynısı, gerçek iOS motoru ve yazı
       # tipleriyle. Her önemli ekranın görüntüsü simulator/akis altına yazılır.
-      # flutter drive yavaş makinede uygulamaya bağlanamadan takılabiliyor (Xcode
-      # derlemesinden sonra hiç çıktı gelmiyor). Bu durumda bir kez daha denenir.
+      # flutter drive bazen uygulamaya hiç bağlanamadan takılıyor: Xcode derlemesinden
+      # sonra çıktı gelmiyor (flutter/flutter#181771). Bu durumda bir kez daha denenir.
+      # Düzeltmeyi içeren kararlı Flutter'a geçince ikinci adım kaldırılabilir.
       - name: Ekran akışlarını simülatörde çalıştır
         id: akis
         continue-on-error: true
@@ -117,9 +118,15 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
-          # Test sonuç verip başarısız olduysa tekrarlanmaz; iş kırmızı kalır.
-          if grep -q 'Failure Details:' simulator/akis.log; then exit 1; fi
+          # Sürücü uygulamaya bağlandıysa sorun bu takılma değildir (test hatası,
+          # çökme): tekrarlanmaz, iş kırmızı kalır.
+          if grep -q 'VMServiceFlutterDriver: Connected' simulator/akis.log; then
+            echo '::error::Ekran akışları başarısız; ayrıntı önceki adımın günlüğünde.'
+            exit 1
+          fi
           mv simulator/akis.log simulator/akis-ilk.log
+          # Süre sınırı yalnızca kabuğu durdurur; takılan flutter drive arkada kalır.
+          pkill -f 'test_driver/integration_test.dart' || true
           xcrun simctl shutdown "$SIMULATOR_UDID" || true
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
           flutter drive \
