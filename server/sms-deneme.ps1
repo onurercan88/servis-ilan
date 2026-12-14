@@ -29,10 +29,15 @@ $sifre = Read-Host 'Verimor API şifresi' -AsSecureString
 $baslik = Read-Host 'Onaylı gönderici başlığı'
 $telefon = Read-Host 'SMS gidecek telefon (5XXXXXXXXX)'
 
+# Denemenin kendi veritabanı vardır: geliştirme ya da test kayıtları SMS sınırını doldurup gerçek gönderimi engellemesin.
+$gelistirme = Get-Content (Join-Path $proje 'appsettings.Development.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$baglanti = $gelistirme.ConnectionStrings.Default -replace 'Database=[^;]+', 'Database=servis_sms_deneme'
+
 $ayarlar = @{
     ASPNETCORE_ENVIRONMENT      = 'Development'
     ASPNETCORE_URLS             = $adres
     Logging__LogLevel__Default  = 'Warning'
+    ConnectionStrings__Default  = $baglanti
     Auth__FixedOtpCode          = ' '   # tek boşluk sabit kodu kapatır (boş değer değişkeni siler)
     Sms__Provider               = 'verimor'
     Sms__Verimor__Username      = $kullanici
