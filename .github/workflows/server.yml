@@ -307,11 +307,9 @@ jobs:
           docker compose down -v
           docker compose up -d --wait
           sudo env gun="$gun" bash -euo pipefail <<'GERI'
-          docker compose stop api
-          docker compose exec -T postgres dropdb -U servis --force servis_ilan
-          docker compose exec -T postgres createdb -U servis servis_ilan
-          docker compose exec -T postgres pg_restore -U servis -d servis_ilan --exit-on-error < /var/backups/servis/db-$gun.dump
-          docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c "tar xzf /in/uploads-$gun.tgz -C /data && chown -R 1654:1654 /data"
+          docker compose stop api &&
+          docker compose exec -T postgres sh -c 'dropdb -U servis --force servis_ilan && createdb -U servis servis_ilan && pg_restore -U servis -d servis_ilan --exit-on-error' < /var/backups/servis/db-$gun.dump &&
+          docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c "tar xzf /in/uploads-$gun.tgz -C /data && chown -R 1654:1654 /data" &&
           docker compose up -d --build
           GERI
           docker compose up -d --wait

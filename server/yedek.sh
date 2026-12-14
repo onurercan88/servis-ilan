@@ -10,7 +10,8 @@ gun="$(date +%F)"
 mkdir -p "$hedef"
 
 # Yarım kalan döküm yedek sanılmasın diye önce .yarim adıyla yazılır.
-docker compose exec -T postgres pg_dump -U servis -Fc servis_ilan > "$hedef/db-$gun.dump.yarim"
+# </dev/null: exec, betiği başlatan terminale yapıştırılmış sonraki satırları girdi diye yutmasın.
+docker compose exec -T postgres pg_dump -U servis -Fc servis_ilan < /dev/null > "$hedef/db-$gun.dump.yarim"
 mv "$hedef/db-$gun.dump.yarim" "$hedef/db-$gun.dump"
 
 for birim in uploads caddy_logs; do
