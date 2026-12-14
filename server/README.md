@@ -366,15 +366,14 @@ sudo crontab -e
 ```
 
 **Geri yükleme** mevcut veritabanını **siler** ve yedekten kurar. Yedek klasörünü yalnız root okuduğu için `sudo -i` ile root kabuğuna geçin; tarihi kendi dosyalarınıza göre değiştirin.
-Yeni bir sunucuda önce 1-7. adımlarla sistemi bir kez ayağa kaldırın. Bir komut hata verirse sonrakine geçmeyin: veritabanı tam yüklenmeden `api` başlarsa, kaydı görünmeyen eski dosyaları siler.
+Yeni bir sunucuda önce 1-7. adımlarla sistemi bir kez ayağa kaldırın. Satır sonlarındaki `&&` işaretlerini silmeyin: bir adım hata verirse sonrakiler çalışmaz ve `api` kapalı kalır
+(veritabanı tam yüklenmeden başlarsa, kaydı görünmeyen eski dosyaları siler).
 
 ```
 cd /opt/servis/server
-docker compose stop api
-docker compose exec -T postgres dropdb -U servis --force servis_ilan
-docker compose exec -T postgres createdb -U servis servis_ilan
-docker compose exec -T postgres pg_restore -U servis -d servis_ilan --exit-on-error < /var/backups/servis/db-2026-01-01.dump
-docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c 'tar xzf /in/uploads-2026-01-01.tgz -C /data && chown -R 1654:1654 /data'
+docker compose stop api &&
+docker compose exec -T postgres sh -c 'dropdb -U servis --force servis_ilan && createdb -U servis servis_ilan && pg_restore -U servis -d servis_ilan --exit-on-error' < /var/backups/servis/db-2026-01-01.dump &&
+docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c 'tar xzf /in/uploads-2026-01-01.tgz -C /data && chown -R 1654:1654 /data' &&
 docker compose up -d --build
 ```
 
