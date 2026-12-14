@@ -129,6 +129,8 @@ Anahtarlar GitHub'da depo sırrı olarak saklanır, dosyalara yazılmaz. `gh sec
 
 ### TestFlight (iPhone)
 
+Apple [Nisan 2027'den itibaren](https://developer.apple.com/news?id=k1mtkt1k) yüklemelerde iOS 27 SDK ister: o tarihten önce `testflight.yml` içinde `runs-on: xcode-27` yapılmalıdır.
+
 Bir kez:
 
 1. [Apple Developer Program](https://developer.apple.com/programs/enroll/) üyeliği (yıllık 99 ABD doları).
