@@ -14,10 +14,11 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 | `docker compose config` (sözdizimi, zorunlu değişkenler) | Denendi |
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
 | Docker imajı derlemesi ve Production ayarlarıyla açılış | Denendi: CI'ın `docker` işinde imaj derlendi, kapsayıcı root olmayan kullanıcıyla açıldı ve sağlık denetiminden geçti |
-| `docker compose up`, Caddy ile TLS | **Denenmedi** |
+| `docker compose up` ve Caddy | Denendi: CI'ın `docker` işinde `localhost` için, Caddy'nin kendi sertifikasıyla. Gerçek alan adı ve Let's Encrypt **denenmedi** |
 | Gerçek Verimor SMS gönderimi | **Denenmedi** (hesap yok; gönderici sahte HTTP yanıtlarıyla test edildi) |
 | Gerçek cihaz (iOS/Android) ile sunucu | **Denenmedi** |
-| OVH VPS kurulumu, `pg_dump`/geri yükleme komutları | **Denenmedi**, belgelenmiştir; ilk kurulumda adım adım doğrulayın |
+| `yedek.sh` ve geri yükleme | Denendi: CI'ın `docker` işinde, hacimler silinip yedekten geri yüklenerek |
+| VPS kurulum adımları, cron | **Denenmedi**, belgelenmiştir; ilk kurulumda adım adım doğrulayın |
 | Operatör öneki listesi (`Sms:AllowedPrefixes`) | Mekanizma var ve testli; gerçek Türkiye GSM önek listesi doğrulanmadı, varsayılan boş |
 
 ## Yerelde çalıştırma
@@ -92,7 +93,7 @@ Son yerel koşu: 53/53 geçti (Development, `Seed:Demo=true`, yukarıdaki gevşe
 ## Kötüye kullanım ve maliyet koruması
 
 Amaç: biri GSM doğrulamasında gereksiz sorgu yapıp SMS harcatamasın; başka bir kişinin numarasını kilitleyip kullanılamaz hale getiremesin; sunucu kaynakları ve disk
-tek bir istemci tarafından tüketilmesin. Sayaçlar PostgreSQL'dedir (`usage_counters`, `abuse_blocks`, `sms_send_log`): sunucu yeniden başlasa ya da birden çok örnek çalışsa da korunur.
+tek bir istemci tarafından tüketilmesin. Sayaçlar PostgreSQL'dedir (`usage_counters`, `abuse_blocks`, `sms_send_logs`): sunucu yeniden başlasa ya da birden çok örnek çalışsa da korunur.
 HTTP katmanındaki sınırlar (`RateLimit:*`) bellektedir (örnek başına) ve ilk, ucuz kapıdır.
 
 İstemci ağı anahtarı gerçek bağlantı adresinden (IPv6 için /64) türetilir. `X-Forwarded-For` yalnızca `Proxy:KnownProxies`/`KnownNetworks` içindeki vekilden
@@ -265,6 +266,7 @@ Hata gövdesi `{ "code": "...", "message": "Türkçe mesaj" }` biçimindedir (do
 ## İlk yönetici
 
 `Admin:Phones` listesindeki numara ile giriş yapan hesap yönetici olur (`Admin__Phones__0=5XXXXXXXXX`). Önce uygulamadan o numarayla üye olun (SMS kodu gelir), ardından yönetim ekranı açılır.
+`Sms:Provider=console` iken SMS gitmez: yönetici hesabı açılamaz, onay ekranları denenemez.
 Yönetici başka hesaplara moderatör yetkisi verir/alır (`PUT /api/admin/users/{id}/moderator`). Yönetici numarası `Auth:ReviewAccounts` içinde olamaz (sabit kodlu hesap yönetici olamaz).
 Yetki, listedeki numara her girişte yapılır (`admin.assigned` denetim kaydıyla); yeni bir numara eklemek için ayarı değiştirip sunucuyu yeniden başlatmak ve o numarayla giriş yapmak yeterlidir.
 Bir numarayı listeden çıkarmak mevcut yönetici yetkisini OTOMATİK geri almaz (bunu yapan bir kod yoktur); gerekiyorsa yetkiyi veritabanında düzeltin.
@@ -278,12 +280,13 @@ Hata (kimlik, kredi, IP, zaman aşımı) istemciye 503 `sms_unavailable` olarak 
 2. Verimor panelinde API kullanıcı adı ve parolasını (panel parolası değil, API için tanımlananı) alın; panelde **sunucunun çıkış IP'sini izinli listeye ekleyin** (VPS'in genel IPv4'ü; aksi halde 403).
 3. `.env` içine `SMS_PROVIDER=verimor`, `VERIMOR_USERNAME`, `VERIMOR_PASSWORD`, `VERIMOR_SOURCE_ADDR` yazın ve API'yi yeniden başlatın (`docker compose up -d`).
 4. Yönetici hesabıyla bir deneme yapın, ardından `GET /api/admin/sms-usage` ile `SentLastHour`/`FailedLastHour` değerlerine bakın.
-5. iOS otomatik kod doldurma için `SMS_AUTOFILL_DOMAIN=serviscilerburada.com` (mesaja `@alanadi #kod` eklenir). Bazı operatörler bu biçimi filtreleyebilir; **gerçek cihazda denenmelidir**.
+5. `SMS_AUTOFILL_DOMAIN` **boş kalsın**. Doluyken mesaja `@alanadi #kod` eklenir ve iPhone kodu yalnızca o alan adıyla ilişkilendirilmiş uygulamada önerir;
+   bu uygulamada ilişkilendirme (associated domains) yoktur, yani otomatik doldurma çalışmaz. Boşken iPhone kodu mesajdan kendisi algılar (gerçek cihazda denenmelidir).
 
 Uyarılar:
 
 - `Auth:FixedOtpCode` üretimde yasaktır ve açılışta reddedilir; "kolay test" diye açmaya çalışmayın.
-- `Sms:Provider=console` ile dağıtılırsa kimseye SMS gitmez; yalnızca `Auth:ReviewAccounts` hesabı girebilir. Sadece inceleme/prova için.
+- `Sms:Provider=console` ile dağıtılırsa kimseye SMS gitmez; yalnızca `Auth:ReviewAccounts` hesabı girebilir (diğer numaralarda uygulama "kod gönderildi" der ama kod gelmez). Sadece inceleme/prova için.
 - Sınırları (`Sms:HourlyLimit`, `DailyLimit`) kredi bakiyenize ve beklenen gerçek kullanıma göre ayarlayın; aşıldığında herkes 503 alır.
 - Kredinin bitmesi 503 olarak görünür; panelden bakiye uyarısı kurun.
 
@@ -298,7 +301,8 @@ services:
       Auth__ReviewAccounts__0__Code: "NNNNNN"
 ```
 
-Numarayı ve kodu inceleme notuna yazın, inceleme bitince override dosyasını silip `docker compose up -d` ile hesabı kapatın. Numara yönetici numarasıyla aynı olamaz.
+Numarayı ve kodu inceleme notuna yazın. Numara yönetici numarasıyla aynı olamaz. İnceleme bitince **önce** o hesabı yönetim ekranından engelleyin (ya da uygulamadan silin),
+sonra override dosyasını silip `docker compose up -d` çalıştırın: yalnızca dosyayı silmek, sabit kodla açılmış oturumu kapatmaz.
 
 ## Dosya yükleme
 
@@ -309,72 +313,94 @@ Yanıt dosyanın mutlak adresini (`PublicBaseUrl` + `/uploads/{ad}`) verir. Dosy
 
 ## Docker ile dağıtım (docker-compose)
 
-`server/` klasöründeki dosyalar: `Dockerfile` (çok aşamalı; derleme `sdk:10.0`, çalışma `aspnet:10.0`, Debian tabanlı çünkü Türkçe karşılaştırma için ICU gerekir; root olmayan kullanıcı; `HEALTHCHECK /healthz`),
+`server/` klasöründeki dosyalar: `Dockerfile` (çok aşamalı; derleme `sdk:10.0`, çalışma `aspnet:10.0`, Ubuntu tabanlı, alpine değil: Türkçe karşılaştırma için ICU gerekir; root olmayan kullanıcı; `HEALTHCHECK /healthz`),
 `.dockerignore`, `docker-compose.yml` (`api` + `postgres:17-alpine` + `caddy`), `Caddyfile`, `.env.example`.
 
 - Dışarı yalnızca Caddy'nin 80/443 portları açılır. **PostgreSQL ve API portu dışarı açılmaz** (yalnızca iç ağ).
-- Hacimler: `pgdata` (veritabanı), `uploads` (yüklenen görseller), `caddy_data` (TLS sertifikaları; silmeyin, sertifika limitine takılabilirsiniz), `caddy_config`.
+- Hacimler: `pgdata` (veritabanı), `uploads` (yüklenen görseller), `caddy_data` (TLS sertifikaları; silmeyin, sertifika limitine takılabilirsiniz), `caddy_config`, `caddy_logs` (erişim kayıtları).
 - Sır varsayılanı yoktur: `.env` içindeki zorunlu değişkenler tanımlı değilse `docker compose` hata verir; `.env.example` yer tutucuları (`DEGISTIR`) bilerek geçersizdir.
 - API kapsayıcısı: `no-new-privileges`, tüm Linux yetenekleri düşürülmüş, root olmayan kullanıcı.
-- Günlükler `json-file` sürücüsüyle döner (10 MB x 5 dosya).
+- Kapsayıcı günlükleri `json-file` sürücüsüyle döner (10 MB x 5 dosya). Erişim kayıtları ayrı tutulur ("Güncelleme, geri alma ve günlükler").
 
-Yerelde (imaj çekilebilen bir makinede) denemek için: `cp .env.example .env`, DEGISTIR satırlarını doldurun, `API_DOMAIN` için bir ad ya da yerelde `localhost` verip `docker compose up --build`.
+Yerelde (imaj çekilebilen bir makinede) denemek için: `cp .env.example .env`, DEGISTIR satırlarını **ve `ADMIN_PHONE`'u** doldurun, `API_DOMAIN=localhost` verin, Verimor hesabı yoksa
+`SMS_PROVIDER=console` yapın (girebilmek için inceleme hesabı gerekir, yukarıda), sonra `docker compose up --build`.
 
 ## OVH VPS kurulumu (adım adım)
 
 Örnek alan adı `api.serviscilerburada.com`. **Bu adımlar yazıldı ama bir VPS'te çalıştırılıp doğrulanmadı;** ilk kurulumda her adımın çıktısını kontrol edin.
+Adımlar başka sağlayıcının Ubuntu 24.04 VPS'inde de aynıdır. Sunucu ya da yedekler yurt dışındaysa KVKK'nın yurt dışı aktarım yükümlülükleri doğar.
 
 1. **VPS:** OVH'de Ubuntu 24.04 LTS bir VPS alın (en az 2 vCPU / 4 GB RAM / 40 GB disk yeterli başlangıçtır). OVH panelinde güvenlik duvarı varsa 22, 80, 443 (TCP) ve 443 (UDP, HTTP/3) açık olsun.
-2. **DNS:** alan adı sağlayıcısında `api` için VPS'in genel IPv4'üne bir **A kaydı** ekleyin. **AAAA kaydı EKLEMEYİN:** compose ağı yalnızca IPv4'tür; IPv6'dan gelen herkes API'ye Docker ağ geçidinin tek adresi olarak görünür ve ağ başına sınırlar bütün IPv6 kullanıcılarını birlikte engeller. IPv6 istenirse önce compose ağında `enable_ipv6: true` ile bir ULA alt ağı tanımlayın, `Proxy__KnownNetworks__1` olarak ekleyin ve 8. adımdaki adres denetimini IPv6'dan da yapın. Yayılmayı `dig +short api.serviscilerburada.com` ile doğrulayın. Caddy sertifikayı almadan önce bu kayıt çözülmelidir.
-3. **Sunucu hazırlığı:** SSH ile girin; sistemi güncelleyin (`apt update && apt upgrade -y`); anahtarla girişe geçip parola girişini kapatın; root girişini kapatın; `ufw allow 22,80,443/tcp && ufw allow 443/udp && ufw enable`; `unattended-upgrades` açın.
-4. **Docker:** Docker'ın resmî deposundan Docker Engine + Compose eklentisini kurun (<https://docs.docker.com/engine/install/ubuntu/>); `docker compose version` ile doğrulayın. Docker, UFW kurallarını atlayarak yayınlanan portları açabilir: bu yüzden compose'ta yalnızca Caddy portları yayınlanır.
-5. **Kodu getirin:** `git clone <depo-adresi> /opt/servis && cd /opt/servis/server`.
+2. **DNS:** alan adı sağlayıcısında `api` için VPS'in genel IPv4'üne bir **A kaydı** ekleyin. **AAAA kaydı EKLEMEYİN:** compose ağı yalnızca IPv4'tür; IPv6'dan gelen herkes API'ye Docker ağ geçidinin tek adresi olarak görünür ve ağ başına sınırlar bütün IPv6 kullanıcılarını birlikte engeller. IPv6 istenirse önce compose ağında `enable_ipv6: true` ile bir ULA alt ağı tanımlayın, `Proxy__KnownNetworks__1` olarak ekleyin ve 9. adımdaki adres denetimini IPv6'dan da yapın. Yayılmayı `dig +short api.serviscilerburada.com` ile doğrulayın. Caddy sertifikayı almadan önce bu kayıt çözülmelidir.
+3. **Sunucu hazırlığı:** SSH ile girin; sistemi güncelleyin (`sudo apt update && sudo apt upgrade -y`). `root` dışında, `sudo` yetkili ve SSH anahtarlı bir kullanıcıyla çalışın. Sağlayıcı yalnızca `root` verdiyse:
+   `adduser servis && usermod -aG sudo servis && rsync -a --chown=servis:servis ~/.ssh /home/servis/`. **Yeni bir pencerede bu kullanıcıyla girebildiğinizi gördükten sonra** parola girişini ve root girişini kapatın.
+   Sonra `sudo ufw allow 22,80,443/tcp && sudo ufw allow 443/udp && sudo ufw enable`; `unattended-upgrades` açın.
+4. **Docker:** Docker'ın resmî deposundan Docker Engine + Compose eklentisini kurun (<https://docs.docker.com/engine/install/ubuntu/>). `sudo usermod -aG docker $USER` yazıp oturumu kapatıp açın; `docker compose version` ile doğrulayın. Docker, UFW kurallarını atlayarak yayınlanan portları açabilir: bu yüzden compose'ta yalnızca Caddy portları yayınlanır.
+5. **Kodu getirin:** `sudo mkdir -p /opt/servis && sudo chown $USER /opt/servis && git clone <depo-adresi> /opt/servis && cd /opt/servis/server`.
 6. **Ayarlar:** `cp .env.example .env && chmod 600 .env && nano .env`. `API_DOMAIN`, `ACME_EMAIL`, `ADMIN_PHONE`, Verimor bilgileri doldurun; `POSTGRES_PASSWORD` için `openssl rand -hex 24`, `AUTH_SECRET` için `openssl rand -hex 32` üretip yapıştırın. **`.env` dosyasını güvenli bir yerde de yedekleyin** (`AUTH_SECRET` kaybolursa bekleyen kodlar geçersiz olur).
    `POSTGRES_PASSWORD` veritabanı hacmine **ilk açılışta** yazılır; sonradan `.env`'i değiştirmek yetmez (API kimlik hatasıyla açılmaz). Parolayı değiştirmek için önce veritabanında
    `docker compose exec postgres psql -U servis servis_ilan -c "ALTER USER servis WITH PASSWORD 'yeni-parola'"`, sonra `.env`'i güncelleyip `docker compose up -d`.
 7. **Başlat:** `docker compose up -d --build`. İlk derleme birkaç dakika sürer. `docker compose ps` ile üç servisin de `healthy`/`running` olduğunu görün.
-8. **Doğrula:** `curl -i https://api.serviscilerburada.com/healthz` → `200 {"status":"ok"}`. İlk açılışta Caddy sertifikayı alırken birkaç saniye bekleyebilirsiniz; `docker compose logs caddy` ile bakın.
+8. **Uygulamayı bu sunucuya bağlayın:** sonraki iki adım için sunucuya bağlanan bir derleme gerekir: `--dart-define=USE_API=true --dart-define=API_BASE_URL=https://api.serviscilerburada.com`
+   (`flutter run` ve `flutter build` komutlarının hepsinde, mağaza paketinde de). Bu iki ayar olmadan derlenen uygulama, CI'ın "Telefon paketi" APK'sı dahil, örnek veriyle çalışır:
+   kayıt başarılı görünür ama sunucuya hiçbir şey gitmez.
+9. **Doğrula:** `curl -i https://api.serviscilerburada.com/healthz` → `200 {"status":"ok"}`. İlk açılışta Caddy sertifikayı alırken birkaç saniye bekleyebilirsiniz; `docker compose logs caddy` ile bakın.
    **Gerçek istemci adresini de doğrulayın:** ağ başına sınırlar buna dayanır. Farklı bir ağdaki telefondan (mobil veri) bir SMS kodu isteyin, ardından
    `docker compose exec postgres psql -U servis servis_ilan -c 'select network, created_at from sms_send_logs order by created_at desc limit 5'`
    çıktısında telefonun genel IP adresi görünmeli; `172.28.0.x` görünüyorsa vekil ya da ağ ayarı yanlıştır.
-9. **İlk yönetici:** uygulamadan `ADMIN_PHONE` numarasıyla üye olun; SMS gelmiyorsa `docker compose logs api` ve `/api/admin/sms-usage` ile bakın.
-10. **Mobil uygulama:** API adresini (`https://api.serviscilerburada.com`) üretim sürümünde istemciye verin (kökteki `README.md` "Gerçek API'ye geçiş").
+10. **İlk yönetici** (`SMS_PROVIDER=verimor` gerekir): uygulamadan `ADMIN_PHONE` numarasıyla üye olun. SMS gelmiyorsa nedeni `docker compose logs api` ve şu sorguda görünür (saatler UTC):
+    `docker compose exec postgres psql -U servis servis_ilan -c 'select created_at, result, reason from sms_send_logs order by created_at desc limit 10'`
+    `sent`: sağlayıcı kabul etti (teslim edildiği anlamına gelmez); `failed`: sağlayıcı hatası; `blocked`: bir sınıra takıldı; `suppressed`: engelli numara. Hiç satır yoksa istek SMS aşamasına gelmemiştir (8. adımı kontrol edin).
 
 Yedekleme ve izleme (sonraki bölümler) ilk gün kurulmalıdır.
 
 ## Yedekleme
 
+`yedek.sh` veritabanını, yüklenen dosyaları ve erişim kayıtlarını `/var/backups/servis` klasörüne yazar, 30 günden eski yedekleri siler. Önce elle bir kez çalıştırın, sonra root'un cron'una ekleyin:
+
 ```
-# Veritabanı (günlük; özel biçim, geri yüklemesi esnek)
-docker compose exec -T postgres pg_dump -U servis -Fc servis_ilan > /var/backups/servis/db-$(date +%F).dump
-
-# Yüklenen dosyalar (hacim -> tar)
-docker run --rm -v servis-ilan_uploads:/data:ro -v /var/backups/servis:/out alpine \
-  tar czf /out/uploads-$(date +%F).tgz -C /data .
-
-# Geri yükleme (boş bir veritabanına)
-docker compose exec -T postgres pg_restore -U servis -d servis_ilan --clean --if-exists < db-2026-01-01.dump
+sudo /opt/servis/server/yedek.sh && sudo ls -l /var/backups/servis
+sudo crontab -e
+# açılan dosyaya şu satırı ekleyin:
+15 3 * * * /opt/servis/server/yedek.sh >> /var/log/servis-yedek.log 2>&1
 ```
 
-- Hacim adı `docker volume ls` ile görünen addır (proje adı `servis-ilan` ön ekiyle).
-- Cron ile günlük çalıştırın, 14-30 yedek saklayın, **yedekleri VPS dışına** kopyalayın (OVH Object Storage ya da başka bir sunucu). VPS yedek özelliğini de açın.
+**Geri yükleme** mevcut veritabanını **siler** ve yedekten kurar. Yedek klasörünü yalnız root okuduğu için `sudo -i` ile root kabuğuna geçin; tarihi kendi dosyalarınıza göre değiştirin.
+Yeni bir sunucuda önce 1-7. adımlarla sistemi bir kez ayağa kaldırın. Bir komut hata verirse sonrakine geçmeyin: veritabanı tam yüklenmeden `api` başlarsa, kaydı görünmeyen eski dosyaları siler.
+
+```
+cd /opt/servis/server
+docker compose stop api
+docker compose exec -T postgres dropdb -U servis --force servis_ilan
+docker compose exec -T postgres createdb -U servis servis_ilan
+docker compose exec -T postgres pg_restore -U servis -d servis_ilan --exit-on-error < /var/backups/servis/db-2026-01-01.dump
+docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c 'tar xzf /in/uploads-2026-01-01.tgz -C /data && chown -R 1654:1654 /data'
+docker compose up -d --build
+```
+
+- **Yedekleri VPS dışına** da kopyalayın (başka bir sunucu ya da depo). VPS yedek özelliğini de açın.
 - Geri yükleme provası yapılmadıkça yedek sayılmaz: ilk haftada bir test sunucusunda deneyin.
 - `.env` (sırlar) ve Caddy sertifika hacmi ayrıca saklanmalıdır.
 
 ## Güncelleme, geri alma ve günlükler
 
 ```
-cd /opt/servis && git pull
+cd /opt/servis
+git rev-parse --short HEAD                        # geri almak gerekirse bu kodu not edin
+sudo server/yedek.sh                              # güncellemeden önce yedek
+git checkout main && git pull
 cd server && docker compose up -d --build        # yalnızca değişen servis yeniden oluşur; migration açılışta uygulanır
+docker compose up -d --force-recreate caddy      # Caddyfile değiştiyse gerekli: yoksa Caddy eski ayarla sürer
 
 docker compose logs -f api                        # canlı API günlüğü
-docker compose logs --since 1h api | grep -i "warn\|fail"
+docker compose logs --since 1h api | grep -iE -A4 'warn:|fail:|crit:|Unhandled'
 docker compose ps                                 # sağlık durumu
 ```
 
-- **Geri alma:** önce veritabanı yedeği alın (`pg_dump` yukarıda). Sorun çıkarsa `git checkout <önceki-etiket> && docker compose up -d --build`. Migration'lar yalnızca ileriye gider; şemayı geri almak gerekiyorsa yedekten geri yükleyin.
-- Caddy erişim günlüğü arama parametrelerini (`query`, `q`) `REDACTED` olarak yazar; kullanıcı araması ad ya da telefon taşıdığı için bu süzgeci kaldırmayın.
-- Günlükler JSON-file ile döner; kalıcı toplama için Loki/ELK ya da `docker logs` çıktısını zamanlanmış kopyalayın. Önemli Warning'ler: SMS tavan aşımı, devre kesici açıldı, sağlayıcı hatası.
+- **Geri alma:** `git checkout <not ettiğiniz kod> && docker compose up -d --build`. Migration'lar yalnızca ileriye gider: şema değiştiyse güncellemeden önce aldığınız yedeği de yukarıdaki adımlarla geri yükleyin.
+- **Erişim kayıtları** `caddy_logs` birimindedir (`docker compose exec caddy tail -n 20 /var/log/caddy/access.log`): her gün yeni dosya, 366 gün saklanır. Arama parametreleri (`query`, `q`) `REDACTED` yazılır; kullanıcı araması ad ya da telefon taşıdığı için bu süzgeci kaldırmayın.
+  Süre, 5651'in yer sağlayıcıdan istediği en az 1 yıla göre seçildi; yönetmeliğin ayrıca istediği bütünlük değeri ve zaman damgası **yapılmıyor** (avukatla netleştirin). Kayıtlar IP adresi içerir: gizlilik metninde belirtin.
+- API günlükleri JSON-file ile döner ve kalıcı değildir. Önemli Warning'ler: SMS tavan aşımı, devre kesici açıldı, sağlayıcı hatası.
 - Disk: `docker system df`, `df -h`; eski imajlar için `docker image prune`. **Hacimleri silen** `docker compose down -v` komutunu üretimde ASLA çalıştırmayın.
 
 ## Bilinen eksikler
@@ -387,9 +413,9 @@ Dürüst liste: bunlar çalışmıyor ya da denenmedi, ya da kısmen koruyor.
 2. **Çok IP'li saldırgan.** IP/ağ sınırları botnet'e karşı yeterli değildir; telefon, günlük ve genel tavanlar maliyeti sınırlar (en kötü durumda günde 2000 SMS) ama hizmeti de durdurabilir.
 3. **Gerçek Verimor gönderimi denenmedi**; yalnızca sahte HTTP yanıtlarıyla testli. Başlık onayı, IP izni, `AutofillDomain` biçimi gerçek hesapla doğrulanmalı.
 4. **`Sms:AllowedPrefixes`** gerçek Türkiye GSM önekleriyle doldurulmadı (doğrulanmış liste yok); boş = tüm geçerli cep numaraları.
-5. **`docker compose up` ve Caddy ile TLS henüz denenmedi**, VPS kurulumu da yapılmadı. İmaj derlemesi ve Production ayarlarıyla açılış CI'da geçti.
+5. **Gerçek bir sunucuda kurulum yapılmadı.** Compose yığını yalnızca CI'da `localhost` ile denendi; alan adı, Let's Encrypt sertifikası, gerçek istemci adresi ve cron denenmedi.
 6. **Tek örnek.** Compose tek API örneği içindir; HTTP hız sınırları bellektedir (örnek başına). Birden çok örnek için `Database:MigrateOnStartup=false` yapıp migration'ı ayrı çalıştırın ve HTTP sınırlarını paylaşımlı bir depoya taşımayı düşünün.
-7. **Yedekleme ve izleme** otomatik kurulu gelmiyor; yukarıdaki komutlar elle/cron ile kurulmalı. Sunucu çökmesi ya da disk dolması için dış izleme (ör. UptimeRobot ile `/healthz`) önerilir.
+7. **Yedekleme ve izleme** otomatik kurulu gelmiyor; yedek cron'u elle eklenir. Sunucu çökmesi ya da disk dolması için dış izleme önerilir; `/healthz` yalnızca `GET` kabul eder (ör. UptimeRobot'ta "Keyword" türü ya da `GET` yöntemi).
 8. **Onayda sürüm denetimi istemciye bağlıdır.** Uygulama ekranda gösterdiği `submittedAt` değerini onay/red isteğinde gönderir ve 409 `conflict` alınca ilanı yeniler. `submittedAt` göndermeyen bir istemcide sunucu yetkilinin ilan detayını son istediği sürümü kullanır; detayı hiç istemeden karar verilirse denetim yapılamaz.
 
 ## Sonraki işler

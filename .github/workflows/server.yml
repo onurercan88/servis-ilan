@@ -4,6 +4,7 @@
 #   test     : derleme + sunucu testleri (gerçek PostgreSQL 17 hizmetine karşı).
 #   contract : sunucu demo veriyle ayağa kalkar, Flutter istemcisinin gerçek API sınıfları test/contract ile ona karşı çalışır.
 #   docker   : üretim imajı derlenir ve bir PostgreSQL'e karşı Production yapılandırmasıyla açılıp sağlık denetiminden geçer.
+#              Ardından compose yığını localhost'ta açılır; README'deki yedek ve geri yükleme adımları denenir.
 #
 # Gizli anahtar gerekmez: aşağıdaki parolalar yalnızca bu işin geçici kapsayıcıları içindir.
 name: Sunucu
@@ -253,3 +254,75 @@ jobs:
       - name: Kapsayıcı günlüğü
         if: always()
         run: docker logs api | tail -n 100
+
+      # server/README.md'deki kurulum, yedek ve geri yükleme adımları compose yığınıyla (PostgreSQL + API + Caddy) denenir.
+      # Alan adı localhost'tur: Caddy kendi sertifikasını kullanır, Let's Encrypt burada denenmez.
+      - name: Compose yığını ve erişim kaydı
+        working-directory: server
+        run: |
+          cp .env.example .env
+          sed -i \
+            -e 's/^API_DOMAIN=.*/API_DOMAIN=localhost/' \
+            -e 's/^ACME_EMAIL=.*/ACME_EMAIL=ci@ornek.test/' \
+            -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" \
+            -e "s/^AUTH_SECRET=.*/AUTH_SECRET=$(openssl rand -hex 32)/" \
+            -e 's/^ADMIN_PHONE=.*/ADMIN_PHONE=5000000000/' \
+            -e 's/^SMS_PROVIDER=.*/SMS_PROVIDER=console/' .env
+          docker compose up -d --build --wait
+          curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost/healthz
+          curl -k --silent --output /dev/null "https://localhost/api/search/listings?q=GIZLIARAMA"
+          curl -k --fail --silent --show-error -X POST https://localhost/api/auth/otp \
+            -H 'Content-Type: application/json' -d '{"phone":"5321234567"}'
+
+          # README "İlk yönetici" adımındaki sorgu
+          docker compose exec -T postgres psql -U servis servis_ilan \
+            -c 'select created_at, result, reason from sms_send_logs order by created_at desc limit 10' | tee sms.txt
+          grep -qw sent sms.txt
+
+          sleep 2
+          docker compose exec -T caddy cat /var/log/caddy/access.log > erisim.log
+          grep -q 'q=REDACTED' erisim.log
+          if grep -q GIZLIARAMA erisim.log; then echo "::error::Arama metni erişim kaydına yazılmış"; exit 1; fi
+          # Saklama ayarları Caddy'ye ulaşmış mı
+          docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile > caddy.json
+          grep -Eq '"roll_keep": ?5000' caddy.json
+          grep -Eq '"roll_keep_days": ?366' caddy.json
+          grep -Eq '"roll_at": ?\["00:00"\]' caddy.json
+
+      - name: Yedek ve sıfırdan geri yükleme
+        working-directory: server
+        run: |
+          docker compose exec -T postgres psql -U servis servis_ilan -c 'create table ci_isaret as select 42 as n'
+          docker compose exec -T api sh -c 'echo deneme > /data/uploads/ci-deneme.jpg'
+
+          # Cron gibi: boş ortam, başka bir klasörden, root.
+          (cd / && sudo env -i HOME=/root PATH=/usr/bin:/bin "$GITHUB_WORKSPACE/server/yedek.sh")
+          sudo ls -l /var/backups/servis
+          gun="$(sudo ls /var/backups/servis | sed -n 's/^db-\(.*\)\.dump$/\1/p')"
+          sudo tar tzf "/var/backups/servis/caddy_logs-$gun.tgz" | grep -q access.log
+
+          # Sunucu kaybı: hacimler silinir, sistem boş açılır, README "Geri yükleme" komutları root kabuğunda çalışır.
+          docker compose down -v
+          docker compose up -d --wait
+          sudo env gun="$gun" bash -euo pipefail <<'GERI'
+          docker compose stop api
+          docker compose exec -T postgres dropdb -U servis --force servis_ilan
+          docker compose exec -T postgres createdb -U servis servis_ilan
+          docker compose exec -T postgres pg_restore -U servis -d servis_ilan --exit-on-error < /var/backups/servis/db-$gun.dump
+          docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c "tar xzf /in/uploads-$gun.tgz -C /data && chown -R 1654:1654 /data"
+          docker compose up -d --build
+          GERI
+          docker compose up -d --wait
+
+          docker compose exec -T postgres psql -U servis servis_ilan -tAc 'select n from ci_isaret' | grep -qx 42
+          docker compose exec -T api sh -c 'cat /data/uploads/ci-deneme.jpg && touch /data/uploads/.yazma && rm /data/uploads/.yazma'
+          test "$(docker compose exec -T api stat -c %u /data/uploads /data/uploads/ci-deneme.jpg | tr '\n' ' ')" = "1654 1654 "
+
+          # README "Güncelleme" adımındaki Caddy yenileme komutu
+          docker compose up -d --force-recreate caddy
+          curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost/healthz
+
+      - name: Compose günlükleri
+        if: failure()
+        working-directory: server
+        run: docker compose logs --tail 80

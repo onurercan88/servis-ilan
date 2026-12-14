@@ -19,7 +19,7 @@ RUN dotnet publish ServisIlan.Api/ServisIlan.Api.csproj \
       -p:UseAppHost=false
 
 # ---- 2) Çalışma -----------------------------------------------------------------------------------------------------
-# Debian tabanlı (alpine DEĞİL): ICU kitaplığı dahildir; Türkçe büyük/küçük harf ve sıralama kuralları için gerekli.
+# Ubuntu tabanlı (alpine DEĞİL): ICU kitaplığı dahildir; Türkçe büyük/küçük harf ve sıralama kuralları için gerekli.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 
 # Yalnızca HEALTHCHECK için curl.
