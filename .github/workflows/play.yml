@@ -29,8 +29,12 @@ permissions:
 jobs:
   aab:
     name: Android AAB
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) imajında fastlane kurulu değil; 24.04'te kurulu.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Renk kodları seçenek adlarına yapışıp aşağıdaki aramayı bozuyor.
+      FASTLANE_DISABLE_COLORS: '1'
     steps:
       - uses: actions/checkout@v7
 
