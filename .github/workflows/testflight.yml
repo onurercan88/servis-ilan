@@ -1,0 +1,132 @@
+# iPhone paketini derler, Apple'ın bulut sertifikasıyla imzalar ve App Store
+# Connect'e (TestFlight) yükler. Mac, sertifika ya da profil dosyası gerekmez.
+# Elle başlatılır (Actions > TestFlight yüklemesi > Run workflow).
+# Gerekli hesap, sırlar ve adımlar: README, "Test dağıtımı".
+name: TestFlight yüklemesi
+
+on:
+  workflow_dispatch:
+    inputs:
+      sunucu:
+        description: 'API adresi (https://...). Boşsa örnek veriyle derlenir.'
+        type: string
+        default: ''
+  # Bu dosya değiştiğinde kendini dener: sır kullanmaz, hiçbir yere yüklemez.
+  pull_request:
+    paths: ['.github/workflows/testflight.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    name: iPhone paketi
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sırları ve adresi denetle
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+          SUNUCU: ${{ inputs.sunucu }}
+        run: |
+          eksik=''
+          for ad in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64; do
+            [ -n "${!ad}" ] || eksik="$eksik $ad"
+          done
+          if [ -n "$eksik" ]; then
+            echo "::error::Eksik sır:$eksik (README, Test dağıtımı)"
+            exit 1
+          fi
+          if [ -n "$SUNUCU" ] && [[ "$SUNUCU" != https://* ]]; then
+            echo "::error::API adresi https:// ile başlamalı"
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+
+      # İmzasız arşivlenir, imza dışa aktarırken atılır: imzalı arşiv kayıtlı bir
+      # iPhone ve her koşuda yeni bir geliştirme sertifikası isterdi.
+      - name: Arşiv derle
+        env:
+          SUNUCU: ${{ inputs.sunucu }}
+        run: |
+          ek=()
+          if [ -n "$SUNUCU" ]; then
+            ek=(--dart-define=USE_API=true "--dart-define=API_BASE_URL=$SUNUCU")
+          fi
+          flutter build ipa --release --no-codesign --build-number="$GITHUB_RUN_NUMBER" ${ek[@]+"${ek[@]}"}
+
+      - name: Arşivi denetle
+        run: |
+          plist=build/ios/archive/Runner.xcarchive/Info.plist
+          oku() { /usr/libexec/PlistBuddy -c "Print :ApplicationProperties:$1" "$plist"; }
+          test "$(oku CFBundleIdentifier)" = com.serviscilerburada.app
+          test "$(oku CFBundleVersion)" = "$GITHUB_RUN_NUMBER"
+          echo "Sürüm $(oku CFBundleShortVersionString) ($(oku CFBundleVersion))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: İmzala ve App Store Connect'e yükle
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+        run: |
+          umask 077
+          anahtar="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_KEY_BASE64" | base64 --decode > "$anahtar"
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$anahtar" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      # Hesap olmadan imzalanamaz; yine de arşivin dışa aktarmaya hangi noktada
+      # takıldığı görülsün (beklenen: imza/hesap hatası).
+      - name: Hesapsız dışa aktarma denemesi
+        if: github.event_name == 'pull_request'
+        run: |
+          cat > "$RUNNER_TEMP/deneme.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>AAAAAAAAAA</string>
+          </dict>
+          </plist>
+          EOF
+          if xcodebuild -exportArchive -archivePath build/ios/archive/Runner.xcarchive \
+              -exportOptionsPlist "$RUNNER_TEMP/deneme.plist" -exportPath "$RUNNER_TEMP/deneme" \
+              > "$RUNNER_TEMP/deneme.log" 2>&1; then
+            echo "Beklenmedik biçimde başarılı oldu"
+          fi
+          cat "$RUNNER_TEMP/deneme.log"

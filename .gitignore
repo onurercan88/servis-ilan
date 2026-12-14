@@ -51,4 +51,7 @@ app.*.map.json
 *.jks
 *.keystore
 *.p12
+*.p8
+*.mobileprovision
+*.cer
 key.properties

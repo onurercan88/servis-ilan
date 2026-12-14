@@ -1,0 +1,146 @@
+# Google Play için yükleme anahtarıyla imzalı AAB üretir; istenirse dahili teste
+# de yükler. Elle başlatılır (Actions > Google Play paketi > Run workflow).
+# Depo herkese açık olduğundan AAB, GitHub'a giriş yapan herkesçe indirilebilir.
+# Gerekli hesap, sırlar ve adımlar: README, "Test dağıtımı".
+name: Google Play paketi
+
+on:
+  workflow_dispatch:
+    inputs:
+      sunucu:
+        description: 'API adresi (https://...). Boşsa örnek veriyle derlenir.'
+        type: string
+        default: ''
+      yukle:
+        description: 'Dahili teste yükle (hizmet hesabı gerekir; ilk paket elle yüklenir)'
+        type: boolean
+        default: false
+      taslak:
+        description: 'Sürümü taslak bırak (uygulama Google onayından geçmediyse zorunlu)'
+        type: boolean
+        default: true
+  # Bu dosya değiştiğinde kendini dener: sır kullanmaz, hiçbir yere yüklemez.
+  pull_request:
+    paths: ['.github/workflows/play.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    name: Android AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sırları ve adresi denetle
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_BASE64 }}
+          YUKLE: ${{ inputs.yukle }}
+          SUNUCU: ${{ inputs.sunucu }}
+        run: |
+          eksik=''
+          for ad in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
+            [ -n "${!ad}" ] || eksik="$eksik $ad"
+          done
+          if [ "$YUKLE" = true ] && [ -z "$PLAY_SERVICE_ACCOUNT_BASE64" ]; then
+            eksik="$eksik PLAY_SERVICE_ACCOUNT_BASE64"
+          fi
+          if [ -n "$eksik" ]; then
+            echo "::error::Eksik sır:$eksik (README, Test dağıtımı)"
+            exit 1
+          fi
+          if [ -n "$SUNUCU" ] && [[ "$SUNUCU" != https://* ]]; then
+            echo "::error::API adresi https:// ile başlamalı"
+            exit 1
+          fi
+
+      # Release derlemesindeki lint JDK 17'de çöküyor (bkz. android.yml).
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+
+      - name: Yükleme anahtarını yaz
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          # .properties dosyasında ters eğik çizgi kaçış karakteridir.
+          parola=${ANDROID_KEYSTORE_PASSWORD//\\/\\\\}
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.jks" "$parola" "$parola" > android/key.properties
+
+      - name: AAB derle
+        env:
+          SUNUCU: ${{ inputs.sunucu }}
+        run: |
+          ek=()
+          if [ -n "$SUNUCU" ]; then
+            ek=(--dart-define=USE_API=true "--dart-define=API_BASE_URL=$SUNUCU")
+          fi
+          flutter build appbundle --release --build-number="$GITHUB_RUN_NUMBER" ${ek[@]+"${ek[@]}"}
+          echo "Sürüm kodu $GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+
+      # Sertifikadaki bilgiler herkese açık günlüğe yazılmasın diye çıktı basılmaz.
+      - name: İmzanın debug anahtarı olmadığını denetle
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          sertifika=$(keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab)
+          if grep -q 'CN=Android Debug' <<<"$sertifika"; then
+            echo "::error::Paket debug anahtarıyla imzalanmış"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: servisciler-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Yükleme aracını denetle
+        if: github.event_name == 'pull_request'
+        run: |
+          fastlane --version
+          fastlane action upload_to_play_store > "$RUNNER_TEMP/secenekler.txt"
+          for ad in aab package_name track release_status json_key skip_upload_apk \
+              skip_upload_metadata skip_upload_changelogs skip_upload_images skip_upload_screenshots; do
+            grep -qw "$ad" "$RUNNER_TEMP/secenekler.txt" || { echo "seçenek yok: $ad"; exit 1; }
+          done
+
+      - name: Dahili teste yükle
+        if: github.event_name == 'workflow_dispatch' && inputs.yukle
+        env:
+          PLAY_SERVICE_ACCOUNT_BASE64: ${{ secrets.PLAY_SERVICE_ACCOUNT_BASE64 }}
+          TASLAK: ${{ inputs.taslak }}
+        run: |
+          umask 077
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_BASE64" | base64 --decode > "$RUNNER_TEMP/play.json"
+          durum=completed
+          if [ "$TASLAK" = true ]; then durum=draft; fi
+          fastlane supply \
+            --aab build/app/outputs/bundle/release/app-release.aab \
+            --package_name com.serviscilerburada.app \
+            --track internal \
+            --release_status "$durum" \
+            --json_key "$RUNNER_TEMP/play.json" \
+            --skip_upload_apk true \
+            --skip_upload_metadata true \
+            --skip_upload_changelogs true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true
