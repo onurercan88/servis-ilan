@@ -43,7 +43,8 @@ jobs:
     name: iOS derleme ve simülatör
     needs: test
     runs-on: macos-26
-    timeout-minutes: 40
+    # Yavaş makinede derlemeler ~15 dk; ekran akışları gerekirse iki kez 20 dk.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -97,10 +98,30 @@ jobs:
 
       # Masaüstü testlerindeki akışların aynısı, gerçek iOS motoru ve yazı
       # tipleriyle. Her önemli ekranın görüntüsü simulator/akis altına yazılır.
+      # flutter drive yavaş makinede uygulamaya bağlanamadan takılabiliyor (Xcode
+      # derlemesinden sonra hiç çıktı gelmiyor). Bu durumda bir kez daha denenir.
       - name: Ekran akışlarını simülatörde çalıştır
+        id: akis
+        continue-on-error: true
+        timeout-minutes: 20
         shell: bash
         run: |
           mkdir -p simulator/akis
+          flutter drive \
+            --driver=test_driver/integration_test.dart \
+            --target=integration_test/app_flow_test.dart \
+            -d "$SIMULATOR_UDID" 2>&1 | tee simulator/akis.log
+
+      - name: Takıldıysa ekran akışlarını yeniden dene
+        if: steps.akis.outcome == 'failure'
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          # Test sonuç verip başarısız olduysa tekrarlanmaz; iş kırmızı kalır.
+          if grep -q 'Failure Details:' simulator/akis.log; then exit 1; fi
+          mv simulator/akis.log simulator/akis-ilk.log
+          xcrun simctl shutdown "$SIMULATOR_UDID" || true
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
           flutter drive \
             --driver=test_driver/integration_test.dart \
             --target=integration_test/app_flow_test.dart \
