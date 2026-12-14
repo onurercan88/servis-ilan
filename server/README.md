@@ -301,7 +301,7 @@ Sunucu kurmadan, yalnızca kendi telefonunuza bir doğrulama kodu göndermek iç
 ```
 
 Betik Verimor kullanıcı adı, API şifresi, başlık ve telefonu sorar (hiçbiri dosyaya ya da komut geçmişine yazılmaz), sabit kodu kapatır, sunucuyu açar, kodu ister,
-gelen kodu doğrular ve sunucuyu kapatır. Bir SMS kredisi harcar. Elle denemek isterseniz `dotnet run` öncesinde `Auth__FixedOtpCode=' '` vermeyi unutmayın; yoksa SMS hiç gönderilmez.
+gelen kodu doğrular ve sunucuyu kapatır. Kendi veritabanını (`servis_sms_deneme`) kullanır ve saatte 5, günde 10 SMS ile sınırlıdır. Bir SMS kredisi harcar. Elle denemek isterseniz `dotnet run` öncesinde `Auth__FixedOtpCode=' '` vermeyi unutmayın; yoksa SMS hiç gönderilmez.
 
 **App Store / Play inceleme hesabı:** inceleyici gerçek SMS alamaz. `Auth:ReviewAccounts` ile tek bir telefon + 6 haneli sabit kod tanımlanır. `.env` değil, isteğe bağlı bir
 `docker-compose.override.yml` ile verin (boş bir ortam değişkeni Linux'ta "tanımlı ama boş" sayılır ve açılış doğrulamasını bozar, bu yüzden `.env.example`'da yoktur):
