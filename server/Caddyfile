@@ -47,6 +47,11 @@
 				replace query REDACTED
 				replace q REDACTED
 			}
+			# http -> https yönlendirmesinde adres yanıt başlığında da yer alır.
+			resp_headers>Location query {
+				replace query REDACTED
+				replace q REDACTED
+			}
 		}
 	}
 }

@@ -301,7 +301,7 @@ services:
       Auth__ReviewAccounts__0__Code: "NNNNNN"
 ```
 
-Numarayı ve kodu inceleme notuna yazın. Numara yönetici numarasıyla aynı olamaz. İnceleme bitince **önce** o hesabı yönetim ekranından engelleyin (ya da uygulamadan silin),
+Numarayı ve kodu inceleme notuna yazın. Numara yönetici numarasıyla aynı olamaz. İnceleme bitince **önce** o hesapla girip uygulamadan silin (ilanı varsa yönetici olarak ilan sayfasından engellemek de olur),
 sonra override dosyasını silip `docker compose up -d` çalıştırın: yalnızca dosyayı silmek, sabit kodla açılmış oturumu kapatmaz.
 
 ## Dosya yükleme
@@ -332,8 +332,10 @@ Adımlar başka sağlayıcının Ubuntu 24.04 VPS'inde de aynıdır. Sunucu ya d
 
 1. **VPS:** OVH'de Ubuntu 24.04 LTS bir VPS alın (en az 2 vCPU / 4 GB RAM / 40 GB disk yeterli başlangıçtır). OVH panelinde güvenlik duvarı varsa 22, 80, 443 (TCP) ve 443 (UDP, HTTP/3) açık olsun.
 2. **DNS:** alan adı sağlayıcısında `api` için VPS'in genel IPv4'üne bir **A kaydı** ekleyin. **AAAA kaydı EKLEMEYİN:** compose ağı yalnızca IPv4'tür; IPv6'dan gelen herkes API'ye Docker ağ geçidinin tek adresi olarak görünür ve ağ başına sınırlar bütün IPv6 kullanıcılarını birlikte engeller. IPv6 istenirse önce compose ağında `enable_ipv6: true` ile bir ULA alt ağı tanımlayın, `Proxy__KnownNetworks__1` olarak ekleyin ve 9. adımdaki adres denetimini IPv6'dan da yapın. Yayılmayı `dig +short api.serviscilerburada.com` ile doğrulayın. Caddy sertifikayı almadan önce bu kayıt çözülmelidir.
-3. **Sunucu hazırlığı:** SSH ile girin; sistemi güncelleyin (`sudo apt update && sudo apt upgrade -y`). `root` dışında, `sudo` yetkili ve SSH anahtarlı bir kullanıcıyla çalışın. Sağlayıcı yalnızca `root` verdiyse:
-   `adduser servis && usermod -aG sudo servis && rsync -a --chown=servis:servis ~/.ssh /home/servis/`. **Yeni bir pencerede bu kullanıcıyla girebildiğinizi gördükten sonra** parola girişini ve root girişini kapatın.
+3. **Sunucu hazırlığı:** SSH ile girin; sistemi güncelleyin (`sudo apt update && sudo apt upgrade -y`). `root` dışında, `sudo` yetkili bir kullanıcıyla çalışın; sağlayıcı yalnızca `root` verdiyse `adduser servis && usermod -aG sudo servis`.
+   O kullanıcıya SSH anahtarınızı ekleyin (`root` iken önce `su - servis`): `install -d -m 700 ~/.ssh && nano ~/.ssh/authorized_keys` ile kendi bilgisayarınızdaki `.pub` dosyasının içeriğini yapıştırın
+   (anahtarınız yoksa bilgisayarınızda `ssh-keygen -t ed25519`), sonra `chmod 600 ~/.ssh/authorized_keys`.
+   **Yeni bir pencerede sunucu parolası sorulmadan, anahtarla girebildiğinizi gördükten sonra** parola girişini ve root girişini kapatın; sunucu parolası soruluyorsa kapatmayın.
    Sonra `sudo ufw allow 22,80,443/tcp && sudo ufw allow 443/udp && sudo ufw enable`; `unattended-upgrades` açın.
 4. **Docker:** Docker'ın resmî deposundan Docker Engine + Compose eklentisini kurun (<https://docs.docker.com/engine/install/ubuntu/>). `sudo usermod -aG docker $USER` yazıp oturumu kapatıp açın; `docker compose version` ile doğrulayın. Docker, UFW kurallarını atlayarak yayınlanan portları açabilir: bu yüzden compose'ta yalnızca Caddy portları yayınlanır.
 5. **Kodu getirin:** `sudo mkdir -p /opt/servis && sudo chown $USER /opt/servis && git clone <depo-adresi> /opt/servis && cd /opt/servis/server`.
@@ -365,21 +367,22 @@ sudo crontab -e
 15 3 * * * /opt/servis/server/yedek.sh >> /var/log/servis-yedek.log 2>&1
 ```
 
-**Geri yükleme** mevcut veritabanını **siler** ve yedekten kurar. Yedek klasörünü yalnız root okuduğu için `sudo -i` ile root kabuğuna geçin; tarihi kendi dosyalarınıza göre değiştirin.
+**Geri yükleme** mevcut veritabanını **siler** ve yedekten kurar. Yedek klasörünü yalnız root okuduğu için `sudo -i` ile root kabuğuna geçin; dosya adlarını `ls /var/backups/servis` çıktısına göre değiştirin.
 Yeni bir sunucuda önce 1-7. adımlarla sistemi bir kez ayağa kaldırın. Satır sonlarındaki `&&` işaretlerini silmeyin: bir adım hata verirse sonrakiler çalışmaz ve `api` kapalı kalır
 (veritabanı tam yüklenmeden başlarsa, kaydı görünmeyen eski dosyaları siler).
 
 ```
 cd /opt/servis/server
 docker compose stop api &&
-docker compose exec -T postgres sh -c 'dropdb -U servis --force servis_ilan && createdb -U servis servis_ilan && pg_restore -U servis -d servis_ilan --exit-on-error' < /var/backups/servis/db-2026-01-01.dump &&
-docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c 'tar xzf /in/uploads-2026-01-01.tgz -C /data && chown -R 1654:1654 /data' &&
+docker compose exec -T postgres sh -c 'dropdb -U servis --force servis_ilan && createdb -U servis servis_ilan && pg_restore -U servis -d servis_ilan --exit-on-error' < /var/backups/servis/db-2026-01-01-0315.dump &&
+docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c 'tar xzf /in/uploads-2026-01-01-0315.tgz -C /data && chown -R 1654:1654 /data' &&
 docker compose up -d --build
 ```
 
 - **Yedekleri VPS dışına** da kopyalayın (başka bir sunucu ya da depo). VPS yedek özelliğini de açın.
 - Geri yükleme provası yapılmadıkça yedek sayılmaz: ilk haftada bir test sunucusunda deneyin.
 - `.env` (sırlar) ve Caddy sertifika hacmi ayrıca saklanmalıdır.
+- Geri yükleme erişim kayıtlarını kapsamaz. Sunucu kaybında son `caddy_logs-*.tgz` dosyasını `/var/backups/servis` **dışında** bir yıl saklayın (o klasörde 30 günden eskiler silinir).
 
 ## Güncelleme, geri alma ve günlükler
 
@@ -396,7 +399,7 @@ docker compose logs --since 1h api | grep -iE -A4 'warn:|fail:|crit:|Unhandled'
 docker compose ps                                 # sağlık durumu
 ```
 
-- **Geri alma:** `git checkout <not ettiğiniz kod> && docker compose up -d --build`. Migration'lar yalnızca ileriye gider: şema değiştiyse güncellemeden önce aldığınız yedeği de yukarıdaki adımlarla geri yükleyin.
+- **Geri alma:** `git checkout <not ettiğiniz kod> && docker compose up -d --build && docker compose up -d --force-recreate caddy`. Migration'lar yalnızca ileriye gider: şema değiştiyse güncellemeden önce aldığınız yedeği de yukarıdaki adımlarla geri yükleyin.
 - **Erişim kayıtları** `caddy_logs` birimindedir (`docker compose exec caddy tail -n 20 /var/log/caddy/access.log`): her gün yeni dosya, 366 gün saklanır. Arama parametreleri (`query`, `q`) `REDACTED` yazılır; kullanıcı araması ad ya da telefon taşıdığı için bu süzgeci kaldırmayın.
   Süre, 5651'in yer sağlayıcıdan istediği en az 1 yıla göre seçildi; yönetmeliğin ayrıca istediği bütünlük değeri ve zaman damgası **yapılmıyor** (avukatla netleştirin). Kayıtlar IP adresi içerir: gizlilik metninde belirtin.
 - API günlükleri JSON-file ile döner ve kalıcı değildir. Önemli Warning'ler: SMS tavan aşımı, devre kesici açıldı, sağlayıcı hatası.

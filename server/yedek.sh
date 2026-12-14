@@ -6,7 +6,7 @@ umask 077
 cd "$(dirname "$0")"
 
 hedef=/var/backups/servis
-gun="$(date +%F)"
+gun="$(date +%F-%H%M)" # saat de olsun: aynı günkü yedek güncelleme öncesindekinin üstüne yazmasın
 mkdir -p "$hedef"
 
 # Yarım kalan döküm yedek sanılmasın diye önce .yarim adıyla yazılır.
