@@ -21,6 +21,7 @@ permissions:
 jobs:
   testflight:
     name: iPhone paketi
+    # Apple, Nisan 2027'den itibaren iOS 27 SDK ister: o zaman xcode-27 yapın.
     runs-on: macos-26
     timeout-minutes: 45
     steps:

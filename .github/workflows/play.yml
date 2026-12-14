@@ -35,6 +35,8 @@ jobs:
     env:
       # Renk kodları seçenek adlarına yapışıp aşağıdaki aramayı bozuyor.
       FASTLANE_DISABLE_COLORS: '1'
+      # Yeni sürüm notu aranan seçenek adlarını içerip denetimi yanıltmasın.
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
     steps:
       - uses: actions/checkout@v7
 
