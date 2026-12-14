@@ -197,5 +197,5 @@ Açılışta doğrulanır, hata varsa **uygulama açılmaz** (Production/Staging
 - Veritabanında düz telefon yalnızca `users.phone` ve kısa ömürlü `otp_challenges.phone` içindedir.
 - Dart sözleşme testini yerel sunucuya karşı çalıştırırken tek IP'den onlarca hesap açıldığı için sınırlar gevşetilir (bkz. `server/README.md`). CI'da aynı ortam `.github/workflows/server.yml` `contract` işindedir.
 - PowerShell'de `$env:X=''` değişkeni SİLER; `appsettings.Development.json`'daki `FixedOtpCode` açık kalır. Sabit kodu kapatmak için `Auth__FixedOtpCode=' '` (tek boşluk) verin.
-- Docker imajı Debian tabanlıdır (alpine değil): Türkçe büyük/küçük harf ve sıralama için ICU gerekir. `appsettings.Development.json` imaja girmez (`.dockerignore`).
+- Docker imajı Ubuntu tabanlıdır (alpine değil): Türkçe büyük/küçük harf ve sıralama için ICU gerekir. `appsettings.Development.json` imaja girmez (`.dockerignore`).
 - `TurkeyLocations` iki kısmi dosyada: statik alan başlatma sırası dosyalar arasında belirsizdir; veri bu yüzden `LoadRaw()` metodundan okunur (alan olarak bırakmayın, kayıt 500 verir).

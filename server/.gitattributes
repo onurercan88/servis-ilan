@@ -1,0 +1,2 @@
+# Linux'ta çalışan betikler Windows'ta da LF kalsın (CRLF ile çalışmaz).
+*.sh text eol=lf

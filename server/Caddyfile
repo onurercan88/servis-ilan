@@ -32,9 +32,15 @@
 		}
 	}
 
-	# Erişim günlüğü: arama parametreleri (yönetici kullanıcı araması ad ya da telefon taşır) günlüğe yazılmaz.
+	# Erişim kayıtları: caddy_logs biriminde, her gün yeni dosya, 366 gün (5651 en az 1 yıl ister; bütünlük değeri ve zaman
+	# damgası burada YOK). Arama parametreleri (yönetici kullanıcı araması ad ya da telefon taşır) kayda yazılmaz.
 	log {
-		output stdout
+		output file /var/log/caddy/access.log {
+			roll_at 00:00
+			# Varsayılanlar (10 dosya, 90 gün) günlük dosyada kayıtları erken siler.
+			roll_keep 5000
+			roll_keep_for 366d
+		}
 		format filter {
 			wrap json
 			request>uri query {

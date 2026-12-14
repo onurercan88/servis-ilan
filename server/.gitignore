@@ -7,3 +7,5 @@ TestResults/
 uploads/
 appsettings.Local.json
 .env
+# İnceleme hesabının sabit kodu buraya yazılır (README "SMS").
+docker-compose.override.yml
