@@ -273,6 +273,7 @@ jobs:
           docker compose up -d --build --wait
           curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost:18443/healthz
           curl -k --silent --output /dev/null "https://localhost:18443/api/search/listings?q=GIZLIARAMA"
+          curl --silent --output /dev/null "http://localhost:18080/api/search/listings?q=GIZLIARAMA"
           curl -k --fail --silent --show-error -X POST https://localhost:18443/api/auth/otp \
             -H 'Content-Type: application/json' -d '{"phone":"5321234567"}'
 
@@ -284,6 +285,7 @@ jobs:
           sleep 2
           docker compose exec -T caddy cat /var/log/caddy/access.log > erisim.log
           grep -q 'q=REDACTED' erisim.log
+          grep -Eq '"Location":\["https://localhost[^"]*q=REDACTED' erisim.log
           if grep -q GIZLIARAMA erisim.log; then echo "::error::Arama metni erişim kaydına yazılmış"; exit 1; fi
           # Saklama ayarları Caddy'ye ulaşmış mı
           docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile > caddy.json
