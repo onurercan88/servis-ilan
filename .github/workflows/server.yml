@@ -268,10 +268,12 @@ jobs:
             -e "s/^AUTH_SECRET=.*/AUTH_SECRET=$(openssl rand -hex 32)/" \
             -e 's/^ADMIN_PHONE=.*/ADMIN_PHONE=5000000000/' \
             -e 's/^SMS_PROVIDER=.*/SMS_PROVIDER=console/' .env
+          # GitHub makinesinde 443 başka bir süreçte dolu: Caddy burada 18080/18443'ten yayınlanır.
+          printf 'services:\n  caddy:\n    ports: !override\n      - "18080:80"\n      - "18443:443"\n' > docker-compose.override.yml
           docker compose up -d --build --wait
-          curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost/healthz
-          curl -k --silent --output /dev/null "https://localhost/api/search/listings?q=GIZLIARAMA"
-          curl -k --fail --silent --show-error -X POST https://localhost/api/auth/otp \
+          curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost:18443/healthz
+          curl -k --silent --output /dev/null "https://localhost:18443/api/search/listings?q=GIZLIARAMA"
+          curl -k --fail --silent --show-error -X POST https://localhost:18443/api/auth/otp \
             -H 'Content-Type: application/json' -d '{"phone":"5321234567"}'
 
           # README "İlk yönetici" adımındaki sorgu
@@ -320,7 +322,7 @@ jobs:
 
           # README "Güncelleme" adımındaki Caddy yenileme komutu
           docker compose up -d --force-recreate caddy
-          curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost/healthz
+          curl -k --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 https://localhost:18443/healthz
 
       - name: Compose günlükleri
         if: failure()
