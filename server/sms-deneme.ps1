@@ -26,7 +26,34 @@ if ($LASTEXITCODE -ne 0) { throw 'Derleme başarısız.' }
 
 $kullanici = Read-Host 'Verimor API kullanıcı adı'
 $sifre = Read-Host 'Verimor API şifresi' -AsSecureString
-$baslik = Read-Host 'Onaylı gönderici başlığı'
+$sifreDuz = (New-Object System.Net.NetworkCredential('', $sifre)).Password
+
+# Verimor'dan onaylı başlıklar sorulur: kullanıcı adı ya da şifre yanlışsa burada anlaşılır, SMS hakkı harcanmaz.
+$basliklar = $null
+try {
+    $sorgu = 'username={0}&password={1}' -f [uri]::EscapeDataString($kullanici), [uri]::EscapeDataString($sifreDuz)
+    $yanit = Invoke-RestMethod -Uri "https://sms.verimor.com.tr/v2/headers?$sorgu" -TimeoutSec 15
+    $basliklar = @($yanit | Where-Object { $_ })
+}
+catch {
+    $hata = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+    Write-Host "Başlık listesi alınamadı (HTTP $hata). $($_.ErrorDetails.Message)"
+    if ($hata -eq 401 -or $hata -eq 403) { return }
+}
+
+if ($null -ne $basliklar -and $basliklar.Count -eq 0) {
+    Write-Host 'Hesabınızda onaylı gönderici başlığı yok; onaylanmadan SMS gönderilemez.'
+    Write-Host 'Başvuru: Verimor paneli > SMS > Başlık Yönetimi.'
+    return
+}
+if ($basliklar.Count -eq 1) {
+    $baslik = [string]$basliklar[0]
+    Write-Host "Onaylı başlığınız kullanılacak: $baslik"
+}
+else {
+    if ($basliklar) { Write-Host "Onaylı başlıklarınız: $($basliklar -join ', ')" }
+    $baslik = Read-Host 'Gönderici başlığı'
+}
 $telefon = Read-Host 'SMS gidecek telefon (5XXXXXXXXX)'
 
 # Denemenin kendi veritabanı vardır: geliştirme ya da test kayıtları SMS sınırını doldurup gerçek gönderimi engellemesin.
@@ -41,7 +68,7 @@ $ayarlar = @{
     Auth__FixedOtpCode          = ' '   # tek boşluk sabit kodu kapatır (boş değer değişkeni siler)
     Sms__Provider               = 'verimor'
     Sms__Verimor__Username      = $kullanici
-    Sms__Verimor__Password      = (New-Object System.Net.NetworkCredential('', $sifre)).Password
+    Sms__Verimor__Password      = $sifreDuz
     Sms__Verimor__SourceAddr    = $baslik
     Sms__HourlyLimit            = '5'
     Sms__DailyLimit             = '10'
