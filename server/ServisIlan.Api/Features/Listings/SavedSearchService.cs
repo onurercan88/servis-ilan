@@ -22,6 +22,9 @@ public sealed class SavedSearchService(
 {
     private const string EmptyMessage = "Haber verilebilmesi için en az bir süzgeç seçin.";
 
+    /// <summary>saved_searches.criteria sütununun uzunluğu (SavedSearchConfiguration). Kaçışlı JSON'un uzunluğu bunu aşamaz.</summary>
+    internal const int MaxCriteriaLength = 4000;
+
     /// <summary>En son eklenen önce.</summary>
     public async Task<List<SavedSearchResponse>> ListAsync(CancellationToken cancellationToken)
     {
@@ -37,13 +40,11 @@ public sealed class SavedSearchService(
     {
         var userId = current.RequiredUserId;
         var filter = ToFilter(request ?? throw ApiException.Validation(EmptyMessage), limits.Value);
-        var criteria = Canonical(filter);
-        var json = JsonSerializer.Serialize(criteria, JsonDefaults.Options);
+        var json = Serialize(Canonical(filter));
 
         // Sayım ve ekleme tek işlemde, kullanıcı başına kilitle: eşzamanlı istekler sınırı aşamaz.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var key = $"savedsearch.write:{userId:N}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await UserWriteLocks.AcquireForActiveUserAsync(db, UserWriteLocks.SavedSearch(userId), userId, cancellationToken);
 
         var existing = await db.SavedSearches.AsNoTracking()
             .FirstOrDefaultAsync(s => s.UserId == userId && s.Criteria == json, cancellationToken);
@@ -96,7 +97,19 @@ public sealed class SavedSearchService(
         };
     }
 
-    private static SavedSearchCriteria Canonical(ListingFilter f)
+    /// <summary>
+    /// Sütuna yazılacak JSON. Alan sınırları tek tek makuldür ama tırnak, ters eğik çizgi ve kontrol karakteri JSON'da 2-6 karakter
+    /// tuttuğu için toplam sütunu aşabilir: aşan arama 500 değil 400 olur.
+    /// </summary>
+    internal static string Serialize(SavedSearchCriteria criteria)
+    {
+        var json = JsonSerializer.Serialize(criteria, JsonDefaults.Options);
+        return json.Length <= MaxCriteriaLength
+            ? json
+            : throw ApiException.Validation("Arama süzgeci çok uzun. Metni kısaltın ya da daha az ilçe seçin.");
+    }
+
+    internal static SavedSearchCriteria Canonical(ListingFilter f)
     {
         var criteria = new SavedSearchCriteria(
             f.Text.Length == 0 ? null : f.Text,

@@ -64,6 +64,8 @@ class _ModeratorsScreenState extends ConsumerState<ModeratorsScreen> {
     required bool enabled,
     required String success,
   }) async {
+    // Düğmenin kapanması bir sonraki karede görünür: ikinci dokunuş yok sayılır.
+    if (_busy.contains(userId)) return;
     setState(() => _busy.add(userId));
     try {
       await ref
@@ -288,7 +290,9 @@ class _PersonList extends StatelessWidget {
   );
 }
 
-/// Ad, hesap türü ve telefon (yönetici içindir; maskelenmez). Düğme, büyük
+/// Ad, hesap türü ve telefon (yönetici içindir). Yetkili listesinde ve tam
+/// numarayla aramada telefon açıktır; ad ya da numara parçasıyla aramada sunucu
+/// maskeli ("5** *** ** 67") gönderir ve olduğu gibi gösterilir. Düğme, büyük
 /// yazıda da sıkışmasın diye metnin altında yer alır.
 class _PersonRow extends StatelessWidget {
   const _PersonRow({

@@ -25,16 +25,22 @@ public sealed class ReportReviewService(AppDbContext db, ICurrentUser current, T
             r.Listing!.Owner!.Status == UserStatus.Active &&
             r.Listing!.OwnerId != reviewerId);
 
-    /// <summary>En uzun süredir bekleyen şikâyeti olan ilan önce; en çok Abuse:Http:MaxListLimit ilan.</summary>
-    public async Task<List<ReportedListingResponse>> OpenAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Varsayılan sıra: en uzun süredir bekleyen şikâyeti olan ilan önce. <c>order=newest</c> aynı anahtarı (ilanın en eski açık
+    /// şikâyetinin tarihi, eşitlikte ilan kimliği) ters çevirir; sayfalar <c>oldest</c> sıralamasının aynasıdır. Sayfa başına en çok
+    /// Abuse:Http:MaxListLimit ilan; <c>limit</c>/<c>offset</c> ile kuyruğun devamı okunur.
+    /// </summary>
+    public async Task<List<ReportedListingResponse>> OpenAsync(int? limit, int? offset, string? order, CancellationToken cancellationToken)
     {
         var reviewerId = RequireStaff();
-        var groups = await Open(reviewerId)
+        var page = QueuePage.From(paging, limit, offset, order);
+        var summaries = Open(reviewerId)
             .GroupBy(r => r.ListingId)
-            .Select(g => new { ListingId = g.Key, Oldest = g.Min(r => r.CreatedAt), Count = g.Count() })
-            .OrderBy(g => g.Oldest).ThenBy(g => g.ListingId)
-            .Take(paging.Clamp(int.MaxValue))
-            .ToListAsync(cancellationToken);
+            .Select(g => new { ListingId = g.Key, Oldest = g.Min(r => r.CreatedAt), Count = g.Count() });
+        var ordered = page.Newest
+            ? summaries.OrderByDescending(g => g.Oldest).ThenByDescending(g => g.ListingId)
+            : summaries.OrderBy(g => g.Oldest).ThenBy(g => g.ListingId);
+        var groups = await ordered.Skip(page.Skip).Take(page.Take).ToListAsync(cancellationToken);
         if (groups.Count == 0)
         {
             return [];

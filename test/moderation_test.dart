@@ -680,6 +680,41 @@ void main() {
       );
     });
 
+    test(
+      'telefon yalnızca tam numara sorgusunda açık, aramada maskeli',
+      () async {
+        await login(_admin);
+        Future<Set<String>> phones(String query) async => {
+          for (final a in await moderation.searchUsers(query)) a.user.phone,
+        };
+
+        // Tam 10 haneli numara (0 ya da +90 ile de): telefon açık.
+        expect(await phones('5000000002'), {'5000000002'});
+        expect(await phones('0500 000 00 02'), {'5000000002'});
+        expect(await phones('+90 500 000 00 02'), {'5000000002'});
+
+        // Ad ya da numara parçası: ilk hane ve son iki hane görünür.
+        expect(await phones('ahmet'), {'5** *** ** 02'});
+        expect(await phones('500000000'), contains('5** *** ** 02'));
+        for (final phone in await phones('500')) {
+          expect(phone, matches(RegExp(r'^5\*\* \*\*\* \*\* \d\d$')));
+        }
+
+        // Maskeleme eşleşmeyi etkilemez; sonuçta kimlik ve rol aynı kalır.
+        final byName = (await moderation.searchUsers('yönetici')).single;
+        expect(byName.user.id, 'u-admin');
+        expect(byName.staffRole, StaffRole.admin);
+        expect(byName.user.phone, '5** *** ** 00');
+
+        // Yetkili listesi eskisi gibi maskesizdir; veritabanındaki kayıt değişmez.
+        expect(
+          (await moderation.moderators()).map((u) => u.phone),
+          contains(_admin),
+        );
+        expect(db.accounts['u-driver']!.user.phone, '5000000002');
+      },
+    );
+
     test('yetki verilir, bildirim gider, yetkiyle kuyruk açılır', () async {
       await login(_admin);
       final user = await moderation.setModerator('u-driver', true);

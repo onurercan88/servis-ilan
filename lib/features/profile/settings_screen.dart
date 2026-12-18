@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
 import '../../core/theme/app_theme.dart';
+import '../../providers/core_providers.dart';
 import '../../providers/listing_providers.dart';
 import '../../providers/saved_search_providers.dart';
 import '../../providers/session_provider.dart';
@@ -15,28 +16,58 @@ import '../../shared/widgets/form_fields.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
-    final router = GoRouter.of(context);
-    final session = ref.read(sessionProvider.notifier);
-    final revision = ref.read(dataRevisionProvider.notifier);
-    final approved = await confirm(
-      context,
-      title: 'Hesabımı sil',
-      message:
-          'Hesabınız, ilanlarınız ve favorileriniz kalıcı olarak silinecek. '
-          'Bu işlem geri alınamaz.',
-      confirmLabel: 'Kalıcı olarak sil',
-      destructive: true,
-    );
-    if (!approved) return;
-    try {
-      await session.deleteAccount();
-      revision.bump();
-      router.go('/welcome');
-    } catch (error) {
-      if (context.mounted) showMessage(context, errorMessage(error));
-    }
-  }
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) =>
+      ref.read(inFlightProvider).run(() async {
+        final router = GoRouter.of(context);
+        final session = ref.read(sessionProvider.notifier);
+        final revision = ref.read(dataRevisionProvider.notifier);
+        final approved = await confirm(
+          context,
+          title: 'Hesabımı sil',
+          message:
+              'Hesabınız, ilanlarınız ve favorileriniz kalıcı olarak silinecek. '
+              'Bu işlem geri alınamaz.',
+          confirmLabel: 'Kalıcı olarak sil',
+          destructive: true,
+        );
+        if (!approved) return;
+        try {
+          await session.deleteAccount();
+          revision.bump();
+          router.go('/welcome');
+        } catch (error) {
+          if (context.mounted) showMessage(context, errorMessage(error));
+        }
+      }, key: 'delete-account');
+
+  /// Bu hesapla açık tüm oturumları (bu cihaz dahil) kapatır. Sunucu iptal
+  /// edemezse oturum açık kalır ve kullanıcı bilgilendirilir: iptal edilmediği
+  /// halde çıkmış sanılmasın.
+  Future<void> _logoutAll(BuildContext context, WidgetRef ref) =>
+      ref.read(inFlightProvider).run(() async {
+        final router = GoRouter.of(context);
+        final session = ref.read(sessionProvider.notifier);
+        final approved = await confirm(
+          context,
+          title: 'Tüm cihazlardan çık',
+          message:
+              'Bu hesapla açık olan tüm oturumlar, bu cihazdakiler dahil '
+              'kapatılır. Tekrar girmek için SMS kodu gerekir.',
+          confirmLabel: 'Tüm cihazlardan çık',
+        );
+        if (!approved) return;
+        try {
+          await session.logoutAll();
+          router.go('/welcome');
+        } catch (error) {
+          if (context.mounted) {
+            showMessage(
+              context,
+              'Oturumlar kapatılamadı. ${errorMessage(error)}',
+            );
+          }
+        }
+      }, key: 'logout-all');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -111,6 +142,18 @@ class SettingsScreen extends ConsumerWidget {
             const FieldLabel('Haber verilecek aramalar'),
             const _SavedSearches(),
           ],
+          if (signedIn) ...[
+            const FieldLabel('Oturum'),
+            Card(
+              child: ListTile(
+                title: const Text('Tüm cihazlardan çık'),
+                subtitle: const Text(
+                  'Hesabınızın açık olduğu bütün cihazlarda oturum kapanır.',
+                ),
+                onTap: () => _logoutAll(context, ref),
+              ),
+            ),
+          ],
           const FieldLabel('Gizlilik'),
           Card(
             child: Column(
@@ -145,13 +188,14 @@ class SettingsScreen extends ConsumerWidget {
 class _SavedSearches extends ConsumerWidget {
   const _SavedSearches();
 
-  Future<void> _delete(BuildContext context, WidgetRef ref, String id) async {
-    try {
-      await ref.read(savedSearchActionsProvider).delete(id);
-    } catch (error) {
-      if (context.mounted) showMessage(context, errorMessage(error));
-    }
-  }
+  Future<void> _delete(BuildContext context, WidgetRef ref, String id) =>
+      ref.read(inFlightProvider).run(() async {
+        try {
+          await ref.read(savedSearchActionsProvider).delete(id);
+        } catch (error) {
+          if (context.mounted) showMessage(context, errorMessage(error));
+        }
+      }, key: 'saved-search:delete:$id');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

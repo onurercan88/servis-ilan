@@ -35,8 +35,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   }
 
   Future<void> _save() async {
-    final account = _account!;
+    // Düğmenin kapanması bir sonraki karede görünür: ikinci dokunuş ikinci
+    // kayıt isteği atmasın.
     final draft = _draft!;
+    if (_busy || draft.uploading.value) return;
+    final account = _account!;
     setState(() => _submitted = true);
     final fieldsValid = _form.currentState!.validate();
     if (!fieldsValid || !draft.selectionsValid) {

@@ -53,6 +53,19 @@ class User {
     staffRole: value,
   );
 
+  /// Aynı kullanıcı, başka bir telefon gösterimiyle (ör. maskeli).
+  User withPhone(String value) => User(
+    id: id,
+    role: role,
+    fullName: fullName,
+    phone: value,
+    province: province,
+    district: district,
+    createdAt: createdAt,
+    photoUrl: photoUrl,
+    staffRole: staffRole,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'role': role.name,

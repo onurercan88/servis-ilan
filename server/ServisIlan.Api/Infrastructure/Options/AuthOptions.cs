@@ -22,7 +22,14 @@ public sealed class AuthOptions
     /// <summary>Bir kodun tüm ağlardan toplam deneme tavanı (varsayılan 15): dağıtık tahmini sınırlar.</summary>
     public int OtpMaxAttemptsPerCode { get; set; } = 15;
 
+    /// <summary>Oturum anahtarının kayan süresi (gün): kullanılmadıkça bu kadar sonra dolar, kullanıldıkça günde bir uzar.</summary>
     public int TokenDays { get; set; } = 90;
+
+    /// <summary>
+    /// Oturum anahtarının MUTLAK ömrü (gün), oluşturulduğu andan başlar: kayan süre bu sınırı aşamaz, sınır dolunca anahtar
+    /// ne kadar sık kullanılmış olursa olsun geçersiz olur (çalınan anahtar sonsuza dek yaşamasın). <see cref="TokenDays"/> değerinden küçük olamaz.
+    /// </summary>
+    public int TokenMaxAgeDays { get; set; } = 365;
 
     /// <summary>Bir telefon için AYNI ağdan 1 saatte bu kadar yanlış koddan sonra o (telefon, ağ) çifti kilitlenir (varsayılan 10).</summary>
     public int VerifyFailuresBeforeLock { get; set; } = 10;
@@ -44,6 +51,7 @@ public sealed class AuthOptions
 
     public TimeSpan OtpTtl => TimeSpan.FromMinutes(OtpTtlMinutes);
     public TimeSpan TokenLifetime => TimeSpan.FromDays(TokenDays);
+    public TimeSpan TokenMaxAge => TimeSpan.FromDays(TokenMaxAgeDays);
 
     public bool HasFixedOtpCode => !string.IsNullOrWhiteSpace(FixedOtpCode);
 
@@ -91,6 +99,11 @@ internal sealed class AuthOptionsValidator(IHostEnvironment environment, IOption
         if (options.TokenDays is < 1 or > 365)
         {
             errors.Add("Auth:TokenDays 1 ile 365 arasında olmalı.");
+        }
+
+        if (options.TokenMaxAgeDays < options.TokenDays || options.TokenMaxAgeDays > 3650)
+        {
+            errors.Add("Auth:TokenMaxAgeDays, Auth:TokenDays ile 3650 arasında olmalı.");
         }
 
         if (options.VerifyFailuresBeforeLock is < 2 or > 100)
@@ -141,6 +154,12 @@ internal sealed class AuthOptionsValidator(IHostEnvironment environment, IOption
             {
                 errors.Add("Auth:ReviewAccounts içindeki kod 6 haneli rakam olmalı.");
             }
+            else if (!relaxed && IsGuessable(account.Code))
+            {
+                // Sabit kodlu hesap SMS'siz girer: kod tahmin edilebilirse hesap herkese açıktır. Kodun kendisi hata metnine yazılmaz.
+                errors.Add("Auth:ReviewAccounts içindeki kod tahmin edilmesi kolay (aynı rakam, tekrarlayan 2-3 haneli blok ya da ardışık rakamlar). " +
+                           "Üretimde rastgele seçilmiş 6 hane kullanın.");
+            }
 
             if (!seen.Add(phone))
             {
@@ -158,6 +177,31 @@ internal sealed class AuthOptionsValidator(IHostEnvironment environment, IOption
     }
 
     private static bool IsSixDigits(string value) => value.Length == 6 && value.All(c => c is >= '0' and <= '9');
+
+    /// <summary>
+    /// Akla ilk gelen 6 haneliler: tek rakam (000000), 2-3 haneli bloğun tekrarı (121212, 123123) ve +1/-1 artan ya da azalan dizi
+    /// (123456, 654321, 567890). Altı rakam olduğu önceden doğrulanmış olmalıdır.
+    /// </summary>
+    internal static bool IsGuessable(string code)
+    {
+        foreach (var block in new[] { 1, 2, 3 })
+        {
+            if (Enumerable.Range(block, code.Length - block).All(i => code[i] == code[i - block]))
+            {
+                return true;
+            }
+        }
+
+        foreach (var step in new[] { 1, 9 })
+        {
+            if (Enumerable.Range(1, code.Length - 1).All(i => (code[i] - code[i - 1] + 10) % 10 == step))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 /// <summary>

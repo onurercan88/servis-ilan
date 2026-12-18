@@ -8,7 +8,8 @@ namespace ServisIlan.Api.Infrastructure.Audit;
 /// <summary>
 /// Denetim kaydı yardımcısı. Kayıt bağlama EKLENİR, kaydedilmez: iş değişikliğiyle AYNI SaveChanges'te yazılsın
 /// (karar verildi ama denetim kaydı yok ya da tersi olmasın). Telefon, kod, anahtar gibi sırları detaya yazmayın.
-/// Eylem adları noktalıdır: "listing.approve", "listing.reject", "user.staff_role_changed", "admin.assigned".
+/// Eylem adları noktalıdır: "listing.approve", "listing.reject", "user.staff_role_changed", "user.public_identity_changed", "admin.assigned",
+/// "auth.logout_all", "admin.user_search" (sorgu metni YAZILMAZ: yalnızca uzunluk ve sonuç sayısı).
 /// </summary>
 public static class AuditExtensions
 {

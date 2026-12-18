@@ -91,6 +91,10 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() => db.write(() => db.sessionUserId = null);
+
+  /// Mock tek cihazlıdır: yalnızca yerel çıkış yapılır.
+  @override
+  Future<void> logoutAll() => logout();
 }
 
 class MockUserRepository implements UserRepository {

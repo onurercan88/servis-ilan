@@ -8,6 +8,7 @@ using ServisIlan.Api.Infrastructure.Abuse;
 using ServisIlan.Api.Infrastructure.Audit;
 using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.Errors;
+using ServisIlan.Api.Infrastructure.Sms;
 using ServisIlan.Api.Infrastructure.Text;
 
 namespace ServisIlan.Api.Features.Moderation;
@@ -16,6 +17,8 @@ namespace ServisIlan.Api.Features.Moderation;
 /// Yönetici işlemleri: yetkilileri listele, kullanıcı ara, moderatör yetkisi ver/al, hesap engelle/engeli kaldır. Kurallar istemci mock'uyla
 /// (mock_moderation_repository.dart) ve README ile aynıdır. Yönetici yetkisi uygulamadan verilmez ya da alınmaz
 /// (yalnızca Admin:Phones). Rol her istekte veritabanından okunduğu için yetki değişikliği mevcut oturumlarda HEMEN etkilidir.
+/// TELEFON: kullanıcı araması ve "değişiklik yok" yanıtları telefonu maskeler; bilerek MASKESİZ olanlar yalnızca yetkili listesi,
+/// engelli listesi ve gerçekten değiştirilen (denetlenen, hedefe bildirilen) hesabın yanıtıdır (server/README.md "Güvenlik kararları").
 /// </summary>
 public sealed partial class StaffAdminService(
     AppDbContext db,
@@ -61,7 +64,10 @@ public sealed partial class StaffAdminService(
     /// <summary>
     /// Telefon rakamlarıyla (başında 0 ya da +90 olabilir) ya da ad / firma adı parçasıyla en çok 20 hesap. Harf içeren metin ad aramasıdır
     /// (Türkçe harf ve büyük-küçük duyarsız); yalnızca rakam/işaret içeren metin telefon parçasıdır. Yalnızca etkin hesaplar.
-    /// Joker karakterler (% _ \) metin olarak aranır. Saatlik arama kotası vardır (telefonlar maskesiz döner).
+    /// Joker karakterler (% _ \) metin olarak aranır. Saatlik arama kotası vardır.
+    /// Telefon YALNIZCA sorgu tam bir 10 haneli numaraysa (0/+90 yazımları dahil) açık döner; ad ve numara parçası aramalarında
+    /// maskelidir ("5** *** ** 67"): arama, numara listesi çıkarmanın yolu olmasın. Her gerçek arama denetim kaydına yazılır
+    /// (<c>admin.user_search</c>: yönetici, sorgu uzunluğu ve sonuç sayısı; sorgu metni YAZILMAZ).
     /// </summary>
     public async Task<List<AccountResponse>> SearchUsersAsync(string? query, CancellationToken cancellationToken)
     {
@@ -99,16 +105,22 @@ public sealed partial class StaffAdminService(
                 .Select(u => u.Id)
                 .Take(SearchLimit)
                 .ToListAsync(cancellationToken);
-        if (ids.Count == 0)
-        {
-            return [];
-        }
 
-        var users = await db.Users.AsNoTracking().WithProfile().Where(u => ids.Contains(u.Id)).ToListAsync(cancellationToken);
+        var users = ids.Count == 0
+            ? []
+            : await db.Users.AsNoTracking().WithProfile().Where(u => ids.Contains(u.Id)).ToListAsync(cancellationToken);
+
+        // Kişisel veriye (telefon) erişim iz bırakır; sorgu metni kendisi kişisel veri olabileceği için YAZILMAZ. Sonuçsuz arama da yazılır.
+        db.Audit(clock, adminId, "admin.user_search", "user", detail: new { queryLength = text.Length, resultCount = users.Count });
+        await db.SaveChangesAsync(cancellationToken);
+
+        // 10 haneli numara ancak TAM eşleşir (kayıtlı numara 10 haneli); yalnızca bu durumda telefon açık döner.
+        var exactPhone = !byName && digits.Length == 10;
         return users
             .OrderBy(u => u.FullName, Comparer<string>.Create(TurkishText.Compare))
             .ThenBy(u => u.Id)
             .Select(AccountMapper.ToResponse)
+            .Select(r => exactPhone ? r : r with { User = r.User with { Phone = PhoneMask.Display(r.User.Phone) } })
             .ToList();
     }
 
@@ -169,7 +181,9 @@ public sealed partial class StaffAdminService(
         var role = enabled ? StaffRole.Moderator : StaffRole.None;
         if (target.StaffRole == role)
         {
-            return AccountMapper.ToResponse(target).User;
+            // Değişiklik yok: denetim kaydı ve bildirim da yok. Telefon MASKELİ döner; yoksa bu uç, denetimsiz ve sınırsız (yazma sınırı
+            // dışında) numara okumanın yolu olurdu (arama maskesini boşa çıkarırdı). Gerçek değişiklik denetlenir ve hedefe bildirilir.
+            return MaskedUser(target);
         }
 
         if (enabled && target.Status != UserStatus.Active)
@@ -243,7 +257,8 @@ public sealed partial class StaffAdminService(
         var status = enabled ? UserStatus.Blocked : UserStatus.Active;
         if (target.Status == status)
         {
-            return AccountMapper.ToResponse(target).User;
+            // Değişiklik yok: denetim kaydı yok, bu yüzden telefon MASKELİ döner (bkz. SetModeratorAsync).
+            return MaskedUser(target);
         }
 
         var before = target.Status;
@@ -273,6 +288,10 @@ public sealed partial class StaffAdminService(
         await transaction.CommitAsync(cancellationToken);
         return AccountMapper.ToResponse(target).User;
     }
+
+    /// <summary>Telefonu maskelenmiş kullanıcı yanıtı ("5** *** ** 67"): denetimsiz yollarda telefon açık dönmesin.</summary>
+    private static UserResponse MaskedUser(User target) =>
+        AccountMapper.ToResponse(target).User with { Phone = PhoneMask.Display(target.Phone) };
 
     private Task LockStaffRoleAsync(Guid userId, CancellationToken cancellationToken)
     {

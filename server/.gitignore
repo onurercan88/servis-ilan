@@ -6,6 +6,25 @@ TestResults/
 # Yerel yüklemeler ve gizli ayarlar
 uploads/
 appsettings.Local.json
+# Kök .gitignore da aynı desenleri kapsar; burada yinelenmesi, bu klasör tek başına kopyalansa da korumanın sürmesi içindir.
+# Yalnızca .env.example izlenir; .env.save, .env~ gibi editör yedekleri de kapsanır.
 .env
+.env.*
+!.env.example
+appsettings.Production.json
+appsettings.*.local.json
+*.pem
+*.pfx
+*.p8
+*.p12
+*.jks
+*.keystore
+*.save
+*.bak
+*~
+# Yedek dosyaları (yedek.sh /var/backups/servis'e yazar; elle alınan dökümler telefon numaraları taşır).
+*.dump
+*.tgz
+*.yarim
 # İnceleme hesabının sabit kodu buraya yazılır (README "SMS").
 docker-compose.override.yml

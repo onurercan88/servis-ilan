@@ -160,4 +160,31 @@ public class ListingReportTests(ListingsApiFactory factory) : IClassFixture<List
         Assert.All(statuses, s => Assert.Equal(HttpStatusCode.NoContent, s));
         Assert.Equal(1, await factory.WithDbAsync(db => db.ListingReports.CountAsync(r => r.ListingId == id)));
     }
+
+    [Fact]
+    public async Task A_listing_deleted_between_the_existence_check_and_the_insert_is_404_costs_no_quota_and_writes_no_error_log()
+    {
+        factory.StartFreshDay();
+        var owner = await factory.ActorAsync(UserRole.Company);
+        var reporter = await factory.ActorAsync(UserRole.Driver);
+        var id = await factory.SeedListingAsync(owner.UserId);
+        await using var connection = new Npgsql.NpgsqlConnection(factory.ConnectionString);
+        // Çift kilidi dışarıdan tutulur: istek ilanı görür (varlık denetimi geçer), kilidi bekler; bu arada ilan silinir.
+        await using var holder = await AdvisoryLocks.HoldAsync(connection, $"report.create:{reporter.UserId:N}:{id:N}");
+        factory.Logs.Clear();
+
+        var report = reporter.Client.PostJsonAsync($"/api/listings/{id}/reports", Report());
+        await AdvisoryLocks.WaitForWaitersAsync(factory, 1);
+        await factory.WithDbAsync(db => db.Listings.Where(l => l.Id == id).ExecuteDeleteAsync());
+        await holder.CommitAsync();
+        using var response = await report;
+
+        // Yabancı anahtar ihlali (23503) 500 değil, ilan bulunamadı olur; işlem geri alındığı için kota harcanmaz.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(ErrorCodes.NotFound, (await response.ReadErrorAsync()).Code);
+        Assert.Equal(0, await factory.WithDbAsync(db => db.ListingReports.CountAsync(r => r.ListingId == id)));
+        var subject = await factory.QuotaSubjectAsync(reporter.UserId);
+        Assert.False(await factory.WithDbAsync(db => db.UsageCounters.AnyAsync(c => c.Bucket == "report.create" && c.Subject == subject)));
+        Assert.DoesNotContain(factory.Logs.Entries, e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Error);
+    }
 }

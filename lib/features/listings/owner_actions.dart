@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
+import '../../providers/core_providers.dart';
 import '../../providers/listing_providers.dart';
 import '../../shared/widgets/common.dart';
 
 /// İlan sahibinin işlemleri (detay ve İlanlarım ortak). Başarılıysa true.
+///
+/// Her işlem, aynı ilan için sürerken yeniden başlatılmaz (çift dokunuş):
+/// ikinci istek ne sunucuya gider ne de ikinci bir onay penceresi açar.
 Future<bool> _run(
   BuildContext context,
   Future<Object?> Function() action,
@@ -21,7 +25,9 @@ Future<bool> _run(
       ..showSnackBar(SnackBar(content: Text(success)));
     return true;
   } catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(errorMessage(error))));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(errorMessage(error))));
     return false;
   }
 }
@@ -31,13 +37,22 @@ Future<bool> _run(
 /// silme her durumda mümkündür.
 bool canRenew(Listing item) => item.moderation == ModerationStatus.approved;
 
-Future<void> renewListing(BuildContext context, WidgetRef ref, Listing item) {
+Future<void> renewListing(
+  BuildContext context,
+  WidgetRef ref,
+  Listing item,
+) async {
   final actions = ref.read(listingActionsProvider);
-  return _run(
-    context,
-    () => actions.renew(item.id),
-    'İlan ${AppConfig.listingLifetime.inDays} gün daha yayında.',
-  );
+  await ref
+      .read(inFlightProvider)
+      .run(
+        () => _run(
+          context,
+          () => actions.renew(item.id),
+          'İlan ${AppConfig.listingLifetime.inDays} gün daha yayında.',
+        ),
+        key: 'renew:${item.id}',
+      );
 }
 
 Future<void> unpublishListing(
@@ -46,20 +61,22 @@ Future<void> unpublishListing(
   Listing item,
 ) async {
   final actions = ref.read(listingActionsProvider);
-  final approved = await confirm(
-    context,
-    title: 'Yayından kaldır',
-    message:
-        'İlan aramalarda görünmeyecek. İstediğinizde tekrar '
-        'yayınlayabilirsiniz.',
-    confirmLabel: 'Kaldır',
-  );
-  if (!approved || !context.mounted) return;
-  await _run(
-    context,
-    () => actions.unpublish(item.id),
-    'İlan yayından kaldırıldı.',
-  );
+  await ref.read(inFlightProvider).run(() async {
+    final approved = await confirm(
+      context,
+      title: 'Yayından kaldır',
+      message:
+          'İlan aramalarda görünmeyecek. İstediğinizde tekrar '
+          'yayınlayabilirsiniz.',
+      confirmLabel: 'Kaldır',
+    );
+    if (!approved || !context.mounted) return;
+    await _run(
+      context,
+      () => actions.unpublish(item.id),
+      'İlan yayından kaldırıldı.',
+    );
+  }, key: 'unpublish:${item.id}');
 }
 
 /// Silindiyse true.
@@ -69,13 +86,16 @@ Future<bool> deleteListing(
   Listing item,
 ) async {
   final actions = ref.read(listingActionsProvider);
-  final approved = await confirm(
-    context,
-    title: 'İlanı sil',
-    message: '"${item.title}" kalıcı olarak silinecek.',
-    confirmLabel: 'Sil',
-    destructive: true,
-  );
-  if (!approved || !context.mounted) return false;
-  return _run(context, () => actions.delete(item.id), 'İlan silindi.');
+  final deleted = await ref.read(inFlightProvider).run(() async {
+    final approved = await confirm(
+      context,
+      title: 'İlanı sil',
+      message: '"${item.title}" kalıcı olarak silinecek.',
+      confirmLabel: 'Sil',
+      destructive: true,
+    );
+    if (!approved || !context.mounted) return false;
+    return _run(context, () => actions.delete(item.id), 'İlan silindi.');
+  }, key: 'delete:${item.id}');
+  return deleted ?? false;
 }

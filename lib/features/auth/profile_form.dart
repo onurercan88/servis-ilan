@@ -137,6 +137,8 @@ class _ProfileFieldsState extends ConsumerState<ProfileFields> {
       widget.showErrors && missing ? 'Bu alan zorunlu' : null;
 
   Future<void> _pickPhoto() async {
+    // Seçici açıkken ya da yükleme sürerken ikinci dokunuş yok sayılır.
+    if (draft.uploading.value) return;
     setState(() => draft.uploading.value = true);
     try {
       final photo = await ref.read(photoPickerProvider).pick();

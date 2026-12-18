@@ -64,8 +64,7 @@ public sealed class FavoritesService(
 
         // Sayım ve ekleme tek işlemde, kullanıcı başına kilitle: eşzamanlı istekler sınırı aşamaz.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var key = $"favorite.write:{userId:N}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await UserWriteLocks.AcquireForActiveUserAsync(db, UserWriteLocks.Favorite(userId), userId, cancellationToken);
 
         if (await db.Favorites.AnyAsync(f => f.UserId == userId && f.ListingId == listingId, cancellationToken))
         {

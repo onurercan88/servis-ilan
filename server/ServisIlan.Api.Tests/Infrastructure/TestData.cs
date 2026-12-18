@@ -68,7 +68,8 @@ public static class TestData
         Guid userId,
         TimeSpan? expiresIn = null,
         TimeSpan? lastUsedAgo = null,
-        bool revoked = false)
+        bool revoked = false,
+        TimeSpan? createdAgo = null)
     {
         var now = factory.Clock.GetUtcNow();
         var token = TokenCodec.Generate();
@@ -78,7 +79,7 @@ public static class TestData
             {
                 TokenHash = TokenCodec.Hash(token),
                 UserId = userId,
-                CreatedAt = now - TimeSpan.FromDays(30),
+                CreatedAt = now - (createdAgo ?? TimeSpan.FromDays(30)),
                 LastUsedAt = now - (lastUsedAgo ?? TimeSpan.Zero),
                 ExpiresAt = now + (expiresIn ?? TimeSpan.FromDays(90)),
                 RevokedAt = revoked ? now - TimeSpan.FromMinutes(5) : null,

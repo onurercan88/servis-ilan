@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ServisIlan.Api.Data;
 using ServisIlan.Api.Domain;
+using ServisIlan.Api.Infrastructure.Options;
 
 namespace ServisIlan.Api.Infrastructure.Abuse;
 
@@ -75,13 +77,53 @@ public interface IUsageLimiter
     /// <summary>Kuralları denetler; uygunsa Queued kaydı yazıp hak verir, değilse Blocked kaydı yazıp reddeder.</summary>
     Task<UsageDecision> TryAcquireAsync(UsageRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>Gönderim bitince sonucu (Sent/Failed) yazar.</summary>
+    /// <summary>
+    /// Gönderim bitince sonucu yazar: Sent, Failed (sağlayıcı hatası; iletilmiş olabileceğinden sayılır) ya da Blocked (SMS hiç gitmedi,
+    /// ör. kod kaydı başarısız; sayılmaz).
+    /// </summary>
     Task CompleteAsync(Guid logId, SmsSendResult result, string? reason = null, string? providerMessageId = null, CancellationToken cancellationToken = default);
 }
 
-internal sealed class UsageLimiter(IDbContextFactory<AppDbContext> factory, TimeProvider clock) : IUsageLimiter
+internal sealed class UsageLimiter(IDbContextFactory<AppDbContext> factory, TimeProvider clock, IOptions<AbuseOptions> options) : IUsageLimiter
 {
+    /// <summary>Kapı doluyken istemciye bildirilen bekleme (Retry-After).</summary>
+    private static readonly TimeSpan BusyRetryAfter = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Devre kesici açıkken bildirilen bekleme (Retry-After): açılış zamanı önceden hesaplanamaz (oran, doğrulanan kodlara da bağlıdır),
+    /// bu yüzden sabit ve KISA bir İPUCU verilir, kesin açılış zamanı değil: devre bundan önce kapanabilir (penceredeki en eski gönderimler
+    /// pencereden çıkarsa ya da bir kod doğrulanıp oran yükselirse) ya da sonra da kapalı kalabilir; istemci o zaman yeniden dener ve
+    /// gerekirse yine aynı ipucunu alır. Pencere en az 1 dakikadır (<c>Sms:CircuitBreaker:WindowMinutes</c> 1-1440), yani ipucu hiçbir
+    /// zaman pencereden uzun olmaz.
+    /// </summary>
+    private static readonly TimeSpan CircuitRetryAfter = TimeSpan.FromSeconds(60);
+
+    // Her denetim tek bir genel advisory kilitte sıralanır ve kilidi bekleyen her istek havuzdan bir bağlantı tutar. Kapı, bu işe
+    // aynı anda en çok MaxConcurrentChecks bağlantı verir; fazlası bağlantısız bekler, kuyruk (8 katı) ya da süre dolunca reddedilir.
+    private readonly ConcurrencyGate gate = new(
+        options.Value.Sms.MaxConcurrentChecks,
+        options.Value.Sms.MaxConcurrentChecks * 8);
+
     public async Task<UsageDecision> TryAcquireAsync(UsageRequest request, CancellationToken cancellationToken = default)
+    {
+        var wait = TimeSpan.FromSeconds(options.Value.Http.DbCommandTimeoutSeconds);
+        if (!await gate.TryEnterAsync(wait, cancellationToken))
+        {
+            // Veritabanına hiç dokunulmadı (günlük satırı da yazılmaz): SMS gönderilmez, istemci kısa bir bekleme ile 503 alır.
+            return new UsageDecision(false, Guid.Empty, SmsUsageRules.Busy, BusyRetryAfter);
+        }
+
+        try
+        {
+            return await AcquireAsync(request, cancellationToken);
+        }
+        finally
+        {
+            gate.Exit();
+        }
+    }
+
+    private async Task<UsageDecision> AcquireAsync(UsageRequest request, CancellationToken cancellationToken)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -219,7 +261,7 @@ internal sealed class UsageLimiter(IDbContextFactory<AppDbContext> factory, Time
                     var measured = await SmsConversion.MeasureAsync(db, request.Kind, since, ct);
                     if (measured.Sent >= conversion.MinRequests && measured.Rate < conversion.MinSuccessRate)
                     {
-                        return (conversion.Name, null);
+                        return (conversion.Name, CircuitRetryAfter);
                     }
 
                     break;

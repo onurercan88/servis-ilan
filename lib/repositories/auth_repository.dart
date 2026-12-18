@@ -14,4 +14,8 @@ abstract class AuthRepository {
   Future<Account?> currentAccount();
 
   Future<void> logout();
+
+  /// Hesabın tüm cihazlardaki oturumlarını kapatır. Sunucu iptal edemezse hata
+  /// fırlatır ve yerel oturuma dokunmaz: kullanıcı iptalin yapılmadığını bilir.
+  Future<void> logoutAll();
 }

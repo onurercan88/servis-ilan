@@ -39,6 +39,27 @@ public sealed class StrictEnumConverter<T> : JsonConverter<T> where T : struct, 
 }
 
 /// <summary>
+/// Metni olduğu gibi okur ve yazar; yalnızca U+0000 (NUL) içeren metni REDDEDER. PostgreSQL metin sütunlarına ve jsonb'ye
+/// NUL yazamaz (22021 / 22P05); bu yüzden gövdedeki her metin alanında NUL, veritabanına inmeden 400 olur.
+/// </summary>
+public sealed class NoNulStringConverter : JsonConverter<string>
+{
+    public const string Message = "Metin geçersiz karakter içeriyor.";
+
+    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Check(reader.GetString());
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
+
+    // Sözlük anahtarları da bu dönüştürücüden geçer.
+    public override string ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Check(reader.GetString())!;
+
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WritePropertyName(value);
+
+    private static string? Check(string? value) =>
+        value is not null && value.Contains('\0') ? throw new JsonException(Message) : value;
+}
+
+/// <summary>
 /// DateTimeOffset her zaman UTC ve "Z" ile yazılır: 2026-12-11T09:00:00Z (kesirli saniye varsa
 /// en çok milisaniye). Okurken ofsetli girdi UTC'ye çevrilir; ofsetsiz girdi UTC sayılır.
 /// </summary>

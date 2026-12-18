@@ -673,6 +673,45 @@ void main() {
       },
     );
 
+    testWidgets(
+      'arama sonucunda telefon: tam numarada açık, ad ya da parçada maskeli',
+      variant: ios,
+      (tester) async {
+        await _pumpAs(tester, _admin);
+        await _goTo(tester, '/yonetim/moderatorler');
+
+        Future<void> search(String text) async {
+          await tester.enterText(
+            find.widgetWithText(TextField, 'Telefon ya da ad ile ara'),
+            text,
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+        }
+
+        // Arama kutusundaki yazı da find.text ile eşleşir; yalnızca satırlardaki
+        // Text bileşenlerine bakılır.
+        Finder shown(String text) => find.byWidgetPredicate(
+          (widget) => widget is Text && widget.data == text,
+        );
+
+        // Elif Demir yetkili listesinde değildir; telefonu yalnızca arama
+        // sonucundan görünür.
+        await search('0500 000 00 03');
+        expect(find.text('Elif Demir'), findsOneWidget);
+        expect(shown('0500 000 00 03'), findsOneWidget);
+
+        await search('elif');
+        expect(find.text('Elif Demir'), findsOneWidget);
+        expect(shown('5** *** ** 03'), findsOneWidget);
+        expect(shown('0500 000 00 03'), findsNothing);
+
+        await search('500 000');
+        expect(shown('5** *** ** 03'), findsOneWidget);
+        expect(shown('0500 000 00 03'), findsNothing);
+      },
+    );
+
     testWidgets('ara, yetki ver, yetkiyi kaldır', variant: ios, (tester) async {
       await _pumpAs(tester, _admin);
       await _goTo(tester, '/yonetim/moderatorler');

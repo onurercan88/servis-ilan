@@ -66,6 +66,62 @@ public class OtpVerifyLimitTests(StrictAbuseApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);   // kod doğrulandı; numara kayıtlı değil
     }
 
+    private static bool IsStaffLockWarning(CapturedLog log) =>
+        log.Level == Microsoft.Extensions.Logging.LogLevel.Warning && log.Message.Contains("Yönetici/moderatör numarasında", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task A_lock_on_a_moderator_phone_writes_a_warning_with_the_masked_phone_only()
+    {
+        var phone = TestData.NewPhone();
+        var (_, _) = await factory.SeedUserAsync(staffRole: StaffRole.Moderator, phone: phone);
+        var before = factory.Logs.Entries.Count(IsStaffLockWarning);
+
+        await RunLockFlowAsync(phone, factory.ClientFrom());
+
+        var warnings = factory.Logs.Entries.Where(IsStaffLockWarning).Skip(before).ToList();
+        var warning = Assert.Single(warnings);
+        Assert.Contains(ServisIlan.Api.Infrastructure.Sms.PhoneMask.Mask(phone), warning.Message);
+        Assert.DoesNotContain(phone, warning.Message);
+    }
+
+    [Fact]
+    public async Task A_lock_on_an_ordinary_phone_writes_no_staff_warning()
+    {
+        var phone = TestData.NewPhone();
+        var (_, _) = await factory.SeedUserAsync(phone: phone);
+        var before = factory.Logs.Entries.Count(IsStaffLockWarning);
+
+        await RunLockFlowAsync(phone, factory.ClientFrom());
+
+        Assert.Equal(before, factory.Logs.Entries.Count(IsStaffLockWarning));
+    }
+
+    [Fact]
+    public async Task A_lock_on_a_configured_admin_phone_warns_even_before_the_account_exists()
+    {
+        var phone = TestData.NewPhone();
+        using var f = new StrictConfiguredApiFactory(s => s["Admin:Phones:1"] = phone);
+
+        // Hesap yok (yönetici numarası henüz üye olmadı): yetki ayardan bilinir.
+        var client = f.ClientFrom();
+        await f.RequestCodeAsync(client, phone);
+        for (var i = 0; i < 5; i++)
+        {
+            using var response = await Login(client, phone, "000000");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        f.Clock.Advance(TimeSpan.FromSeconds(61));
+        var second = await f.RequestCodeAsync(client, phone);
+        for (var i = 0; i < 5; i++)
+        {
+            using var response = await Login(client, phone, second == "111111" ? "222222" : "111111");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        Assert.Single(f.Logs.Entries, IsStaffLockWarning);
+    }
+
     [Fact]
     public async Task The_lock_looks_the_same_for_registered_and_unregistered_numbers()
     {

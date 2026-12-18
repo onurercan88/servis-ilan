@@ -15,8 +15,10 @@ namespace ServisIlan.Api.Infrastructure.Auth;
 /// <summary>
 /// "Authorization: Bearer &lt;token&gt;" doğrulaması. Anahtar opaktır; SHA-256 özetiyle veritabanında aranır.
 /// Geçersiz: biçim bozuk, kayıt yok, iptal edilmiş, süresi dolmuş, kullanıcı silinmiş/engellenmiş -> 401.
-/// Süre kayandır: günde en çok bir kez güncellenir. Rol/yetki HER İSTEKTE veritabanından okunur ve
+/// Süre kayandır (günde en çok bir kez güncellenir) ama oluşturulduktan sonra <c>Auth:TokenMaxAgeDays</c> (365) geçen anahtar,
+/// ne kadar kullanılırsa kullanılsın geçersizdir. Rol/yetki HER İSTEKTE veritabanından okunur ve
 /// kimliğe yazılır; böylece yetki değişikliği (yönetici moderatörü alınca) anında etkili olur.
+/// <see cref="IgnoreBearerAttribute"/> ile işaretli uçlarda (sağlık, dosya sunma) başlık hiç okunmaz.
 /// </summary>
 public sealed class BearerTokenHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -33,7 +35,9 @@ public sealed class BearerTokenHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.Headers.TryGetValue("Authorization", out var header) || header.Count == 0)
+        // Kimlikten fayda sağlamayan uçlar: biçimi geçen sahte bir başlık bile veritabanı sorgusu üretmesin (hız sınırı bu uçlarda ayrı işler).
+        if (!Request.Headers.TryGetValue("Authorization", out var header) || header.Count == 0 ||
+            Context.GetEndpoint()?.Metadata.GetMetadata<IgnoreBearerAttribute>() is not null)
         {
             return AuthenticateResult.NoResult();
         }
@@ -54,6 +58,7 @@ public sealed class BearerTokenHandler(
             {
                 t.Id,
                 t.UserId,
+                t.CreatedAt,
                 t.ExpiresAt,
                 t.RevokedAt,
                 t.LastUsedAt,
@@ -69,9 +74,18 @@ public sealed class BearerTokenHandler(
             return AuthenticateResult.Fail("Anahtar geçersiz.");
         }
 
+        // Mutlak ömür: kayan süre ne kadar uzarsa uzasın anahtar oluşturulduğundan TokenMaxAge sonra kesin biter.
+        var hardExpiry = row.CreatedAt + authOptions.Value.TokenMaxAge;
+        if (hardExpiry <= now)
+        {
+            return AuthenticateResult.Fail("Anahtar geçersiz.");
+        }
+
         if (now - row.LastUsedAt >= SlideInterval)
         {
-            var expires = now + authOptions.Value.TokenLifetime;
+            // Kayan uzatma mutlak sınırı aşamaz.
+            var slid = now + authOptions.Value.TokenLifetime;
+            var expires = slid < hardExpiry ? slid : hardExpiry;
             await db.AuthTokens.Where(t => t.Id == row.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.LastUsedAt, now).SetProperty(t => t.ExpiresAt, expires), Context.RequestAborted);
         }
@@ -98,3 +112,10 @@ public sealed class BearerTokenHandler(
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>
         ErrorResponses.WriteAsync(Context, 403);
 }
+
+/// <summary>
+/// Oturumdan fayda sağlamayan, herkese açık uçları (sağlık, yüklenen dosyaları sunma) işaretler: <c>Authorization</c> başlığı
+/// bu uçlarda hiç okunmaz ve veritabanına gidilmez. Oturumlu kullanıcıya göre davranan anonim uçlara KOYMAYIN.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class IgnoreBearerAttribute : Attribute;

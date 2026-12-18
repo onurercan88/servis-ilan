@@ -5,6 +5,8 @@
 # Derleme CI'da (.github/workflows/server.yml, "docker" işi) ve VPS'te docker compose ile yapılır.
 
 # ---- 1) Derleme -----------------------------------------------------------------------------------------------------
+# Taban imaj etiketleri (10.0) bilerek ana.küçük sürümdür: .NET yama sürümlerini kendiliğinden alır. Tam sürüme sabitlenmedi;
+# yamaları almak için güncellemede `docker compose build --pull` çalıştırılır (server/README.md "Güncelleme, geri alma ve günlükler").
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 

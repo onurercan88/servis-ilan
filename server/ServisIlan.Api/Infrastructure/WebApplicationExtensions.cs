@@ -21,11 +21,7 @@ public static class WebApplicationExtensions
         app.Services.GetRequiredService<IStartupValidator>().Validate();
 
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
-        if (!app.Environment.IsDevelopment() &&
-            string.Equals(app.Services.GetRequiredService<IOptions<SmsOptions>>().Value.Provider, SmsOptions.ProviderConsole, StringComparison.OrdinalIgnoreCase))
-        {
-            logger.LogWarning("Sms:Provider=console: doğrulama SMS'i gönderilmez; yalnızca Auth:ReviewAccounts girebilir.");
-        }
+        LogRiskySettings(app, logger);
 
         if (string.Equals(app.Services.GetRequiredService<IOptions<SmsOptions>>().Value.Provider.Trim(), SmsOptions.ProviderVerimor, StringComparison.OrdinalIgnoreCase) &&
             app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.HasFixedOtpCode)
@@ -45,8 +41,42 @@ public static class WebApplicationExtensions
     }
 
     /// <summary>
+    /// Açılışı DURDURMAYAN ama bilinçli olması gereken ayarları günlüğe yazar. Durdurulmazlar çünkü kasıtlı kullanımları vardır
+    /// (inceleme/prova dağıtımı, CI'daki üretim imajı denemesi); unutulmuş bir ayar ise günlükte her açılışta görünür.
+    /// </summary>
+    private static void LogRiskySettings(WebApplication app, ILogger logger)
+    {
+        var auth = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
+        var console = string.Equals(
+            app.Services.GetRequiredService<IOptions<SmsOptions>>().Value.Provider?.Trim(), SmsOptions.ProviderConsole, StringComparison.OrdinalIgnoreCase);
+
+        if (console && !app.Environment.IsDevelopment())
+        {
+            if (auth.ReviewAccounts.Count == 0 && !app.Environment.IsRelaxed())
+            {
+                // Hiçbir numara kod alamaz ve sabit kodlu hesap da yok: kimse giriş yapamaz. Büyük olasılıkla unutulmuş ayar.
+                logger.LogError(
+                    "Sms:Provider=console ve Auth:ReviewAccounts boş: doğrulama SMS'i hiçbir numaraya gönderilmez, KİMSE giriş yapamaz. " +
+                    "Gerçek kullanıcılar için Sms:Provider=verimor kullanın (yalnızca prova/deneme ise yok sayın).");
+            }
+            else
+            {
+                logger.LogWarning("Sms:Provider=console: doğrulama SMS'i gönderilmez; yalnızca Auth:ReviewAccounts girebilir.");
+            }
+        }
+
+        if (auth.ReviewAccounts.Count > 0 && !app.Environment.IsRelaxed())
+        {
+            // Sabit kodlu hesaplar SMS'siz girer; kod ve numara yazılmaz, yalnızca sayı.
+            logger.LogWarning(
+                "Auth:ReviewAccounts dolu ({Count} hesap): bu numaralar sabit kodla SMS'siz giriş yapar. İnceleme bitince kaldırın.",
+                auth.ReviewAccounts.Count);
+        }
+    }
+
+    /// <summary>
     /// Ara katman sırası ÖNEMLİDİR: yönlendirici başlıkları (gerçek IP) -> hata yakalama -> durum sayfaları ->
-    /// yönlendirme -> gövde sınırı -> CORS -> erken hız sınırı (kimlikten önce) -> 404/405 -> kimlik -> zaman aşımı ->
+    /// yönlendirme -> gövde sınırı -> CORS -> erken hız sınırı (kimlikten önce) -> adreste NUL (400) -> 404/405 -> kimlik -> zaman aşımı ->
     /// adlandırılmış hız sınırları (kullanıcı bilinir) -> yetki. HTTPS yönlendirmesi YOKTUR: TLS Caddy'de biter.
     /// </summary>
     public static WebApplication UseServisIlanPipeline(this WebApplication app)
@@ -63,6 +93,7 @@ public static class WebApplicationExtensions
         }
 
         app.UseMiddleware<EarlyRateLimitMiddleware>();
+        app.UseMiddleware<NulCharacterMiddleware>();
         app.UseMiddleware<UnmatchedRequestMiddleware>();
         app.UseAuthentication();
         app.UseRequestTimeouts();

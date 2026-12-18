@@ -16,19 +16,20 @@ import '../../shared/widgets/tonal.dart';
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final router = GoRouter.of(context);
-    final session = ref.read(sessionProvider.notifier);
-    final approved = await confirm(
-      context,
-      title: 'Çıkış yap',
-      message: 'Hesabınızdan çıkmak istiyor musunuz?',
-      confirmLabel: 'Çıkış yap',
-    );
-    if (!approved) return;
-    await session.logout();
-    router.go('/welcome');
-  }
+  Future<void> _logout(BuildContext context, WidgetRef ref) =>
+      ref.read(inFlightProvider).run(() async {
+        final router = GoRouter.of(context);
+        final session = ref.read(sessionProvider.notifier);
+        final approved = await confirm(
+          context,
+          title: 'Çıkış yap',
+          message: 'Hesabınızdan çıkmak istiyor musunuz?',
+          confirmLabel: 'Çıkış yap',
+        );
+        if (!approved) return;
+        await session.logout();
+        router.go('/welcome');
+      }, key: 'logout');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

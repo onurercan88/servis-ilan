@@ -72,6 +72,23 @@ public sealed class SmsAbuseOptions
 
     /// <summary>SmsSendLog kayıtlarının saklanma süresi, gün (varsayılan 7). Günlük sayaçlar 1 günü aşmaz.</summary>
     public int LogRetentionDays { get; set; } = 7;
+
+    /// <summary>
+    /// Aynı anda sınır denetimi yapan OTP isteği sayısı (varsayılan 8). Denetim tüm uygulamada tek bir advisory kilitte sıralanır
+    /// ve kilidi bekleyen her istek havuzdan bir bağlantı tutar; kapı bunu sınırlar, böylece bir OTP seli havuzu (ve onunla tüm
+    /// API'yi) doldurmaz. Fazlası bağlantı almadan bekler (en çok bu sayının 8 katı kadar istek, en çok
+    /// <c>Abuse:Http:DbCommandTimeoutSeconds</c> sn); kuyruk ya da süre dolunca istek hemen 503 sms_unavailable + Retry-After alır.
+    /// 1 ile <see cref="MaxConcurrentChecksCeiling"/> (64) arasında olmalıdır. Havuz boyutunun (<c>Database:MaxPoolSize</c>) çok altında
+    /// tutun: varsayılan 8, varsayılan havuz (40) için uygundur; havuzu 32'nin altına indirirseniz bunu da havuzun dörtte birinin altına
+    /// indirin (ör. havuz 10 ise 2). Doğrulayıcı havuzla çapraz denetim YAPMAZ, yalnızca üst sınırı uygular.
+    /// </summary>
+    public int MaxConcurrentChecks { get; set; } = 8;
+
+    /// <summary>
+    /// <see cref="MaxConcurrentChecks"/> için üst sınır: kapı havuzu korumak içindir, bundan büyük değer onu fiilen kaldırır (havuz en çok
+    /// 500). Kuyruk uzunluğu (bu sayının 8 katı) <c>int</c> taşmasına da hiç yaklaşmaz.
+    /// </summary>
+    public const int MaxConcurrentChecksCeiling = 64;
 }
 
 /// <summary>Sabit pencereli (gün/saat) kotalar. 0 değil, en az 1 olmalıdır.</summary>
@@ -155,6 +172,7 @@ internal sealed class AbuseOptionsValidator : IValidateOptions<AbuseOptions>
             ("Abuse:Sms:NetworkDistinctPhonesPerHour", s.NetworkDistinctPhonesPerHour),
             ("Abuse:Sms:NetworkDistinctPhonesPerDay", s.NetworkDistinctPhonesPerDay),
             ("Abuse:Sms:LogRetentionDays", s.LogRetentionDays),
+            ("Abuse:Sms:MaxConcurrentChecks", s.MaxConcurrentChecks),
             ("Abuse:Quotas:ListingCreatePerDay", q.ListingCreatePerDay), ("Abuse:Quotas:ReportPerDay", q.ReportPerDay),
             ("Abuse:Quotas:ContactRevealPerDay", q.ContactRevealPerDay), ("Abuse:Quotas:UploadPerDay", q.UploadPerDay),
             ("Abuse:Quotas:AnonymousUploadPerNetworkPerDay", q.AnonymousUploadPerNetworkPerDay),
@@ -188,6 +206,11 @@ internal sealed class AbuseOptionsValidator : IValidateOptions<AbuseOptions>
         if (s.ResendBackoffFactor < 1)
         {
             errors.Add("Abuse:Sms:ResendBackoffFactor en az 1 olmalı.");
+        }
+
+        if (s.MaxConcurrentChecks > SmsAbuseOptions.MaxConcurrentChecksCeiling)
+        {
+            errors.Add($"Abuse:Sms:MaxConcurrentChecks en çok {SmsAbuseOptions.MaxConcurrentChecksCeiling} olmalı (Database:MaxPoolSize değerinin çok altında).");
         }
 
         if (s.PhonePerDay < s.PhonePerHour)

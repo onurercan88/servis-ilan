@@ -38,6 +38,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _submit() async {
+    // Düğmenin kapanması bir sonraki karede görünür: aynı karedeki ikinci
+    // dokunuş ikinci SMS istemesin.
+    if (_busy || _draft.uploading.value) return;
     final fieldsValid = _form.currentState!.validate();
     final complete = fieldsValid && _draft.selectionsValid;
     setState(() {

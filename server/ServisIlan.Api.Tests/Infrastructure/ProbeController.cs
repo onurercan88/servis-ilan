@@ -76,6 +76,49 @@ public sealed class ProbeController(ICurrentUser currentUser, IClientNetwork net
     [HttpGet("concurrency"), AllowAnonymous]
     public IActionResult Concurrency() => throw new DbUpdateConcurrencyException("xmin uyuşmadı");
 
+    // Hata işleyicisinin durum kodu ve günlük davranışı: PostgreSQL hatasını (doğrudan ve kayıt yazımındaki gibi sarılı) taklit eder.
+    [HttpGet("pg-error"), AllowAnonymous]
+    public IActionResult PgError([FromQuery] string state) => throw FakePostgresError(state);
+
+    [HttpGet("db-update-error"), AllowAnonymous]
+    public IActionResult DbUpdateError([FromQuery] string state) => throw new DbUpdateException("kayıt yazılamadı", FakePostgresError(state));
+
+    [HttpGet("decoder-error"), AllowAnonymous]
+    public IActionResult DecoderError() => throw new System.Text.DecoderFallbackException("geçersiz bayt dizisi");
+
+    // Havuz/komut zaman aşımı: sorgu yolunda EF Core'un yeniden deneme sarmalayıcısı bunu InvalidOperationException içine alır (wrapped=true).
+    [HttpGet("pool-timeout"), AllowAnonymous]
+    public IActionResult PoolTimeout([FromQuery] bool wrapped)
+    {
+        var timeout = new Npgsql.NpgsqlException("The connection pool has been exhausted", new TimeoutException("Timeout while getting a connection from pool."));
+        throw wrapped ? new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", timeout) : timeout;
+    }
+
+    private static Npgsql.PostgresException FakePostgresError(string state) => new("hatalı değer", "ERROR", "ERROR", state);
+
+    // GERÇEK veritabanı hataları (yalnızca ApiFactory ile): EF Core'un aynı hata için ek kayıt yazmadığını sınamak içindir.
+    [HttpGet("db-nul"), AllowAnonymous]
+    public async Task<IActionResult> DbNul([FromServices] AppDbContext db, CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT {"a\0b"}", cancellationToken);
+        return Ok();
+    }
+
+    [HttpGet("db-too-long"), AllowAnonymous]
+    public async Task<IActionResult> DbTooLong([FromServices] AppDbContext db, CancellationToken cancellationToken)
+    {
+        // Atama dönüşümü sütuna yazmak gibi 22001 (value too long) verir; açık CAST sessizce keserdi.
+        await db.Database.ExecuteSqlRawAsync("DO $$ DECLARE v varchar(2); BEGIN v := 'abc'; END $$", cancellationToken);
+        return Ok();
+    }
+
+    [HttpGet("db-broken-sql"), AllowAnonymous]
+    public async Task<IActionResult> DbBrokenSql([FromServices] AppDbContext db, CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlRawAsync("SELEKT 1", cancellationToken);
+        return Ok();
+    }
+
     [HttpGet("empty-404"), AllowAnonymous]
     public IActionResult Empty404() => NotFound();
 

@@ -43,11 +43,13 @@ class NotificationsScreen extends ConsumerWidget {
     };
   }
 
+  /// Okundu işareti sürerken gelen ikinci dokunuş yok sayılır: ilan ekranı
+  /// üst üste iki kez açılmaz.
   Future<void> _open(
     BuildContext context,
     WidgetRef ref,
     AppNotification notification,
-  ) async {
+  ) => ref.read(inFlightProvider).run(() async {
     final router = GoRouter.of(context);
     final revision = ref.read(dataRevisionProvider.notifier);
     if (!notification.isRead) {
@@ -63,17 +65,18 @@ class NotificationsScreen extends ConsumerWidget {
     }
     final listingId = notification.listingId;
     if (listingId != null) router.push('/listing/$listingId');
-  }
+  }, key: 'notification');
 
-  Future<void> _markAllRead(BuildContext context, WidgetRef ref) async {
-    final revision = ref.read(dataRevisionProvider.notifier);
-    try {
-      await ref.read(notificationRepositoryProvider).markAllRead();
-      revision.bump();
-    } catch (error) {
-      if (context.mounted) showMessage(context, errorMessage(error));
-    }
-  }
+  Future<void> _markAllRead(BuildContext context, WidgetRef ref) =>
+      ref.read(inFlightProvider).run(() async {
+        final revision = ref.read(dataRevisionProvider.notifier);
+        try {
+          await ref.read(notificationRepositoryProvider).markAllRead();
+          revision.bump();
+        } catch (error) {
+          if (context.mounted) showMessage(context, errorMessage(error));
+        }
+      }, key: 'notification');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -79,7 +80,8 @@ public sealed record ListingContent(
     /// <summary>
     /// Aynı içerikli ilanı yakalamak için özet: tür + başlık + açıklama + güzergâh notu + bölge. İstemci boş başlığı türden ve
     /// ilçeden ürettiği için güzergâh notu ve tür olmadan farklı hatların ilanları "kopya" sayılırdı. Saat, gün ve ücret
-    /// bilerek dışarıdadır (yalnızca onları değiştirmek yeni ilan sayılmaz).
+    /// bilerek dışarıdadır (yalnızca onları değiştirmek yeni ilan sayılmaz). Metinler yalnızca görünüşte değişen farklara
+    /// karşı sağlamdır (bkz. <see cref="DuplicateText"/>); gerçekten farklı sözcük ve sayılar farklı ilan demektir.
     /// </summary>
     public string DuplicateKey() =>
         DuplicateKeyOf(Type, Title, Description, RouteNote, Province, Districts, DestinationProvince, DestinationDistricts);
@@ -97,15 +99,102 @@ public sealed record ListingContent(
         var text = string.Join(
             '\u001f',
             type.ToString(),
-            TurkishText.Fold(title),
-            TurkishText.Fold(description),
-            TurkishText.Fold(routeNote),
+            DuplicateText(title, dropTrailingNumber: true),
+            DuplicateText(description, dropTrailingNumber: false),
+            DuplicateText(routeNote, dropTrailingNumber: false),
             province,
             string.Join(',', districts.Order(StringComparer.Ordinal)),
             destinationProvince ?? "",
             string.Join(',', destinationDistricts.Order(StringComparer.Ordinal)));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
+
+    // Başlık sonuna eklenen kısa sayaç ("... aranıyor 2") kopya denetimini atlatmak için kullanılabilir; sondaki TEK sayaç, en
+    // çok bu kadar haneliyse yok sayılır. Uzun sayılar (yıl, plaka, telefon benzeri) ve metnin ortasındaki sayılar kalır.
+    private const int IgnoredTrailingNumberLength = 3;
+
+    /// <summary>
+    /// Kopya anahtarı için metni sadeleştirir: küçük harf ve Türkçe harf katlama (ş/s, ı/i, İ/i), aksanlar atılır,
+    /// harf ve rakam dışındaki her şey (noktalama, simge, emoji, görünmez karakter, boşluk türleri) tek boşluğa iner.
+    /// <paramref name="dropTrailingNumber"/> doluysa sondaki TEK kısa sayı sözcüğü (en çok <see cref="IgnoredTrailingNumberLength"/> hane)
+    /// atılır ("Hat 1" ile "Hat 2" aynı anahtardır: kozmetik ek sayı yutulur); metnin tek sözcüğü sayıysa ona dokunulmaz.
+    /// Rakam, kendisinden önceki rakama noktalama ile bağlıysa ("16+1", "06:30", "45.000") sayaç değil iki parçalı bir belirtecin
+    /// (kapasite, saat, ücret) ikinci yarısıdır ve atılmaz: "Servis 16+1" ile "Servis 19+1" farklı ilandır. Sözcükler ve metin
+    /// ortasındaki sayılar korunur: "14 koltuk" ile "16 koltuk" farklı kalır.
+    /// </summary>
+    internal static string DuplicateText(string? value, bool dropTrailingNumber)
+    {
+        var decomposed = TurkishText.Fold(value).Normalize(NormalizationForm.FormKD);
+        var builder = new StringBuilder(decomposed.Length);
+        var pendingSpace = false;
+        var pendingJoiner = false;
+        var pendingOther = false;
+        var wordIndex = 0;
+        var joinedWords = new HashSet<int>();
+        foreach (var rune in decomposed.EnumerateRunes())
+        {
+            if (Rune.IsLetterOrDigit(rune))
+            {
+                if (pendingSpace && builder.Length > 0)
+                {
+                    builder.Append(' ');
+                    wordIndex++;
+                    if (pendingJoiner && !pendingOther)
+                    {
+                        joinedWords.Add(wordIndex);
+                    }
+                }
+
+                pendingSpace = false;
+                pendingJoiner = false;
+                pendingOther = false;
+                builder.Append(rune.ToString());
+                continue;
+            }
+
+            // Aksan işaretleri ve biçim karakterleri (sıfır genişlikli boşluk, varyasyon seçici) sözcüğü bölmez, yok sayılır.
+            switch (Rune.GetUnicodeCategory(rune))
+            {
+                case UnicodeCategory.NonSpacingMark:
+                case UnicodeCategory.SpacingCombiningMark:
+                case UnicodeCategory.EnclosingMark:
+                case UnicodeCategory.Format:
+                    break;
+                default:
+                    pendingSpace = true;
+                    // Sayı belirtecini oluşturan ayraçlar ("16+1", "06:30", "45.000", "3,5", "1/2", "1-2") sözcükleri birbirine bağlar;
+                    // boşluk bağlamaz, emoji ve başka simgeler de bağı bozar.
+                    if (rune.Value is '+' or ':' or '.' or ',' or '/' or '-')
+                    {
+                        pendingJoiner = true;
+                    }
+                    else if (!Rune.IsWhiteSpace(rune))
+                    {
+                        pendingOther = true;
+                    }
+
+                    break;
+            }
+        }
+
+        var text = builder.ToString();
+        if (!dropTrailingNumber)
+        {
+            return text;
+        }
+
+        var words = new List<string>(text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (words.Count > 1 && IsShortNumber(words[^1]) && !(IsAsciiNumber(words[^2]) && joinedWords.Contains(words.Count - 1)))
+        {
+            words.RemoveAt(words.Count - 1);
+        }
+
+        return string.Join(' ', words);
+    }
+
+    private static bool IsShortNumber(string word) => word.Length <= IgnoredTrailingNumberLength && IsAsciiNumber(word);
+
+    private static bool IsAsciiNumber(string word) => word.All(char.IsAsciiDigit);
 
     /// <summary>
     /// Katlanmış arama metni (sahip adı hariç; o <c>OwnerSearch</c>'te). İstemci mock aramasının metin havuzuyla aynı alanlar:

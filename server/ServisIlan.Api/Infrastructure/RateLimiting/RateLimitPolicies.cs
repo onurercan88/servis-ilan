@@ -27,6 +27,21 @@ public static class RateLimitPolicies
     /// <summary>Herkese açık okuma uçları (liste, detay, arama, firma): IP başına dakikada 120.</summary>
     public const string Browse = "browse";
 
+    /// <summary>
+    /// Yüklenen görselleri sunan uç (GET/HEAD /uploads/{ad}): IP başına dakikada 600. Bilerek GEVŞEKTİR (bir ana sayfa onlarca görsel
+    /// çeker, mobil operatörlerde çok kişi aynı IP'yi paylaşır); amaç tek makineden sınırsız akışı kapatmaktır. Genel IP sınırına
+    /// SAYILMAZ (<see cref="EarlyRateLimitMiddleware"/>): görseller diğer uçların hakkını yemesin.
+    /// </summary>
+    public const string Media = "media";
+
+    /// <summary>
+    /// Uç görsel sunma politikasını (<see cref="Media"/>) taşıyor mu? Bu uçların sayacı yalnızca UseRateLimiter'da işler (en sonda);
+    /// <see cref="EarlyRateLimitMiddleware"/> bu yüzden onları genel sayaca yazmaz, <c>NulCharacterMiddleware</c> da bu yüzden onlara
+    /// dokunmaz: aksi halde sayaca ulaşmadan yazılan bir 400 isteği hiçbir sınıra saydırmazdı. İkisi aynı tanımı kullanır.
+    /// </summary>
+    internal static bool IsMediaEndpoint(this Endpoint? endpoint) =>
+        endpoint?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == Media;
+
     internal static void Configure(RateLimiterOptions limiter)
     {
         limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -38,6 +53,7 @@ public static class RateLimitPolicies
         limiter.AddPolicy(Contact, http => ByUser(http, o => [(o.Contact.UserPerMinute, TimeSpan.FromMinutes(1)), (o.Contact.UserPerHour, TimeSpan.FromHours(1))]));
         limiter.AddPolicy(Writes, http => ByUser(http, o => [(o.Writes.UserPerMinute, TimeSpan.FromMinutes(1))]));
         limiter.AddPolicy(Browse, http => ByIp(http, o => [(o.Browse.IpPerMinute, TimeSpan.FromMinutes(1))]));
+        limiter.AddPolicy(Media, http => ByIp(http, o => [(o.Media.IpPerMinute, TimeSpan.FromMinutes(1))]));
     }
 
     internal static ValueTask Reject(HttpContext http, RateLimitLease? lease)

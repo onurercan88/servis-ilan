@@ -40,6 +40,8 @@ class _BlockedListState<T> extends State<BlockedList<T>> {
 
   Future<void> _unblock(T item) async {
     final id = widget.idOf(item);
+    // Düğmenin kapanması bir sonraki karede görünür: ikinci dokunuş yok sayılır.
+    if (_busy.contains(id)) return;
     setState(() => _busy.add(id));
     try {
       await widget.onUnblock(item);

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ServisIlan.Api.Domain;
+using ServisIlan.Api.Infrastructure.Json;
 using ServisIlan.Api.Infrastructure.Text;
 using ServisIlan.Api.Tests.Infrastructure;
 
@@ -85,6 +86,68 @@ public class AccountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(account.GetRawText(), (await again.ReadElementAsync()).GetRawText());
     }
 
+    [Theory]
+    [InlineData("\u0958", 80)]    // NFC sonrası 160 karakter (sütun 120)
+    [InlineData("\u0344", 70)]
+    public async Task Put_with_a_name_that_outgrows_the_column_when_normalised_is_400_and_changes_nothing(string expanding, int count)
+    {
+        var (_, userId, _, client) = await NewAccount(AuthTestHelpers.AsDriver);
+        var before = await factory.WithDbAsync(db => db.Users.AsNoTracking().SingleAsync(u => u.Id == userId));
+
+        using var response = await client.PutJsonAsync("/api/users/me", new
+        {
+            user = new { fullName = "A" + string.Concat(Enumerable.Repeat(expanding, count)), province = "İzmir", district = "Bornova" },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("validation_error", (await response.ReadErrorAsync()).Code);
+        var after = await factory.WithDbAsync(db => db.Users.AsNoTracking().SingleAsync(u => u.Id == userId));
+        Assert.Equal(before.FullName, after.FullName);
+        Assert.Equal(before.Province, after.Province);
+    }
+
+    [Fact]
+    public async Task Put_with_a_nul_character_in_the_name_is_400()
+    {
+        var (_, _, _, client) = await NewAccount(AuthTestHelpers.AsCompany);
+
+        using var response = await client.PutJsonAsync("/api/users/me", new
+        {
+            user = new { fullName = "Ahmet\0 Yılmaz", province = "İstanbul", district = "Kadıköy" },
+            company = new { name = "Yılmaz Turizm" },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.ReadErrorAsync();
+        Assert.Equal("validation_error", error.Code);
+        // Ret İLK katmandan gelir: gövde okunurken NoNulStringConverter reddeder. Dönüştürücü kalksa alan doğrulayıcısı da 400 verirdi
+        // ("Ad soyad geçersiz karakter içeriyor.") ve yalnızca durum kodunu denetleyen test bunu fark etmezdi; ileti ikisini ayırır.
+        Assert.Contains(NoNulStringConverter.Message, error.Message);
+        Assert.DoesNotContain("Ad soyad", error.Message);
+    }
+
+    [Theory]
+    [InlineData("user.photoUrl")]
+    [InlineData("user.district")]
+    [InlineData("company.logoUrl")]
+    [InlineData("company.name")]
+    public async Task A_nul_character_in_a_profile_field_is_refused_while_reading_the_body_before_any_field_validator_runs(string field)
+    {
+        var (_, _, _, client) = await NewAccount(AuthTestHelpers.AsCompany);
+        var user = new Dictionary<string, object?> { ["fullName"] = "Ahmet Yılmaz", ["province"] = "İstanbul", ["district"] = "Kadıköy" };
+        var company = new Dictionary<string, object?> { ["name"] = "Yılmaz Turizm" };
+        var target = field.StartsWith("user.", StringComparison.Ordinal) ? user : company;
+        target[field[(field.IndexOf('.') + 1)..]] = "x\0y";
+
+        using var response = await client.PutJsonAsync("/api/users/me", new { user, company });
+
+        // Bu alanların doğrulayıcıları ("görsel adresi geçersiz", "ilçe geçersiz" vb.) başka iletiyle de 400 verirdi: ileti, ret katmanını gösterir.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.ReadErrorAsync();
+        Assert.Equal("validation_error", error.Code);
+        Assert.Contains(NoNulStringConverter.Message, error.Message);
+    }
+
     [Fact]
     public async Task Put_cannot_change_role_phone_id_created_date_or_staff_role()
     {
@@ -132,6 +195,61 @@ public class AccountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var listings = await factory.WithDbAsync(db => db.Listings.AsNoTracking().Where(l => l.Id == mine.Id || l.Id == theirs.Id).ToDictionaryAsync(l => l.Id));
         Assert.Equal("Yeni Yılmaz Seyahat", listings[mine.Id].OwnerName);
         Assert.Equal("Yılmaz Turizm", listings[theirs.Id].OwnerName);
+    }
+
+    [Fact]
+    public async Task A_public_identity_change_with_approved_listings_leaves_one_audit_trail_without_names_or_files()
+    {
+        var (_, userId, _, client) = await NewAccount(AuthTestHelpers.AsCompany);
+        var approved = TestData.NewListing(userId, "Yılmaz Turizm");
+        approved.Moderation = ModerationStatus.Approved;
+        var pending = TestData.NewListing(userId, "Yılmaz Turizm");
+        pending.Moderation = ModerationStatus.Pending;
+        await factory.WithDbAsync(async db => { db.Listings.AddRange(approved, pending); await db.SaveChangesAsync(); });
+
+        using var response = await client.PutJsonAsync("/api/users/me", new
+        {
+            user = new { fullName = "Ahmet Yılmaz", province = "İstanbul", district = "Kadıköy" },
+            company = new { name = "Bambaşka Seyahat" },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var rows = await factory.WithDbAsync(db => db.AuditLogs.AsNoTracking().Where(a => a.Action == "user.public_identity_changed" && a.TargetId == userId.ToString()).ToListAsync());
+        var row = Assert.Single(rows);
+        Assert.Equal(userId, row.ActorId);
+        Assert.Equal("user", row.TargetType);
+        using var detail = JsonDocument.Parse(row.Detail!);
+        Assert.Equal(1, detail.RootElement.GetProperty("approvedListings").GetInt32());
+        Assert.Equal(["companyName"], detail.RootElement.GetProperty("fields").EnumerateArray().Select(f => f.GetString()!).ToArray());
+        Assert.DoesNotContain("Bambaşka", row.Detail);
+        Assert.DoesNotContain("Yılmaz", row.Detail);
+
+        // Aynı değerlerle yeniden kaydetmek ikinci bir iz bırakmaz; ad değişmeyen güncelleme de bırakmaz.
+        using var again = await client.PutJsonAsync("/api/users/me", new
+        {
+            user = new { fullName = "Ahmet Yılmaz", province = "Ankara", district = "Çankaya" },
+            company = new { name = "Bambaşka Seyahat" },
+        });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(1, await factory.WithDbAsync(db => db.AuditLogs.CountAsync(a => a.Action == "user.public_identity_changed" && a.TargetId == userId.ToString())));
+    }
+
+    [Fact]
+    public async Task A_public_identity_change_without_approved_listings_leaves_no_audit_trail()
+    {
+        var (_, userId, _, client) = await NewAccount(AuthTestHelpers.AsCompany);
+        var pending = TestData.NewListing(userId, "Yılmaz Turizm");
+        pending.Moderation = ModerationStatus.Pending;
+        await factory.WithDbAsync(async db => { db.Listings.Add(pending); await db.SaveChangesAsync(); });
+
+        using var response = await client.PutJsonAsync("/api/users/me", new
+        {
+            user = new { fullName = "Ahmet Yılmaz", province = "İstanbul", district = "Kadıköy" },
+            company = new { name = "Bambaşka Seyahat" },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, await factory.WithDbAsync(db => db.AuditLogs.CountAsync(a => a.Action == "user.public_identity_changed" && a.TargetId == userId.ToString())));
     }
 
     [Fact]
@@ -419,6 +537,103 @@ public class AccountTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().WithToken("sacma").PostAsync("/api/auth/logout", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_all_revokes_every_token_of_the_user_including_the_current_one_and_204s()
+    {
+        var (token, userId, _, client) = await NewAccount(AuthTestHelpers.AsCompany);
+        var second = await factory.AddTokenAsync(userId);
+        var third = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(3), lastUsedAgo: TimeSpan.FromDays(40));
+
+        using var response = await client.PostAsync("/api/auth/logout-all", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(0, response.Content.Headers.ContentLength ?? 0);
+        foreach (var revoked in new[] { token, second, third })
+        {
+            using var after = await factory.CreateClient().WithToken(revoked).GetAsync("/api/users/me");
+            Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+        }
+
+        var open = await factory.WithDbAsync(db => db.AuthTokens.CountAsync(t => t.UserId == userId && t.RevokedAt == null));
+        Assert.Equal(0, open);
+        // Kullanıcının kendisi silinmez: yeniden giriş yapabilir.
+        await factory.WithDbAsync(async db => Assert.Equal(UserStatus.Active, (await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId)).Status));
+    }
+
+    [Fact]
+    public async Task Logout_all_leaves_other_users_tokens_alone()
+    {
+        var (_, userId, _, client) = await NewAccount(AuthTestHelpers.AsDriver);
+        var (otherToken, otherId, _, otherClient) = await NewAccount(AuthTestHelpers.AsDriver);
+        var otherSecond = await factory.AddTokenAsync(otherId);
+
+        using var response = await client.PostAsync("/api/auth/logout-all", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await otherClient.GetAsync("/api/users/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateClient().WithToken(otherSecond).GetAsync("/api/users/me")).StatusCode);
+        Assert.Equal(0, await factory.WithDbAsync(db => db.AuthTokens.CountAsync(t => t.UserId == otherId && t.RevokedAt != null)));
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateClient().WithToken(otherToken).GetAsync("/api/users/me")).StatusCode);
+        Assert.NotEqual(userId, otherId);
+    }
+
+    [Fact]
+    public async Task Logout_all_needs_a_valid_token_and_a_repeat_with_the_revoked_token_is_401()
+    {
+        var (_, _, _, client) = await NewAccount(AuthTestHelpers.AsHostess);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().PostAsync("/api/auth/logout-all", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().WithToken("sacma").PostAsync("/api/auth/logout-all", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/auth/logout-all", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/auth/logout-all", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_all_is_audited_with_only_the_revoked_count_and_a_new_login_afterwards_works()
+    {
+        var (_, userId, phone, client) = await NewAccount(AuthTestHelpers.AsCompany);
+        await factory.AddTokenAsync(userId);
+        await factory.AddTokenAsync(userId, revoked: true);   // zaten iptal edilmiş olan sayılmaz
+
+        using var response = await client.PostAsync("/api/auth/logout-all", null);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var audit = await factory.WithDbAsync(db => db.AuditLogs.AsNoTracking().SingleAsync(a => a.Action == "auth.logout_all" && a.ActorId == userId));
+        Assert.Equal("user", audit.TargetType);
+        Assert.Equal(userId.ToString(), audit.TargetId);
+        Assert.Equal(factory.Clock.GetUtcNow(), audit.At);
+        using var detail = JsonDocument.Parse(audit.Detail!);
+        Assert.Equal(["revoked"], detail.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(2, detail.RootElement.GetProperty("revoked").GetInt32());
+        Assert.DoesNotContain(phone, audit.Detail!);
+
+        // Tüm cihazlardan çıkış hesabı kapatmaz: yeni bir giriş yeni anahtar üretir.
+        var anon = factory.CreateClient();
+        var code = await factory.RequestCodeAsync(anon, phone);
+        using var login = await anon.PostJsonAsync("/api/auth/login", new { phone, code });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_all_counts_and_revokes_only_tokens_that_were_actually_open_an_expired_one_is_neither_counted_nor_touched()
+    {
+        var (_, userId, _, client) = await NewAccount(AuthTestHelpers.AsCompany);   // 1 açık anahtar (üyelikte verilen)
+        await factory.AddTokenAsync(userId);                                         // açık
+        var expired = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(-1));   // süresi dolmuş, iptal edilmemiş
+        await factory.AddTokenAsync(userId, revoked: true);                          // zaten iptal edilmiş
+
+        using var response = await client.PostAsync("/api/auth/logout-all", null);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var audit = await factory.WithDbAsync(db => db.AuditLogs.AsNoTracking().SingleAsync(a => a.Action == "auth.logout_all" && a.ActorId == userId));
+        using var detail = JsonDocument.Parse(audit.Detail!);
+        Assert.Equal(2, detail.RootElement.GetProperty("revoked").GetInt32());
+        // Süresi dolmuş anahtar zaten geçersizdir; iptal edilmez (bakım işi süresine göre siler).
+        var hash = ServisIlan.Api.Infrastructure.Auth.TokenCodec.Hash(expired);
+        Assert.Null(await factory.WithDbAsync(db => db.AuthTokens.Where(t => t.TokenHash == hash).Select(t => t.RevokedAt).SingleAsync()));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().WithToken(expired).GetAsync("/api/users/me")).StatusCode);
     }
 
     [Fact]

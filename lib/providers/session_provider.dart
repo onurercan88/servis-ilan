@@ -95,6 +95,14 @@ class SessionController extends Notifier<SessionState> {
     state = const SessionState();
   }
 
+  /// Tüm cihazlardaki oturumları kapatır. Sunucu iptal edemezse hata fırlar ve
+  /// oturum olduğu gibi kalır.
+  Future<void> logoutAll() async {
+    await ref.read(authRepositoryProvider).logoutAll();
+    await _forgetCity();
+    state = const SessionState();
+  }
+
   Future<void> deleteAccount() async {
     await ref.read(userRepositoryProvider).deleteAccount();
     await _forgetCity();

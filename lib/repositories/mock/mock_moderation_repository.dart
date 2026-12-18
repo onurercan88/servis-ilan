@@ -325,6 +325,9 @@ class MockModerationRepository implements ModerationRepository {
     });
   });
 
+  /// Sunucudaki gibi: telefon yalnızca tam (10 haneli) numara sorgusunda açık
+  /// döner; ad ya da numara parçası aramasında "5** *** ** 67" olarak maskelidir.
+  /// Arama sonuçlarından numaralar toplu çıkarılamasın.
   @override
   Future<List<Account>> searchUsers(String query) => db.run(() {
     _admin();
@@ -332,6 +335,7 @@ class MockModerationRepository implements ModerationRepository {
     if (text.isEmpty) return const <Account>[];
 
     bool Function(Account) matches;
+    var exactPhone = false;
     if (RegExp(r'\p{L}', unicode: true).hasMatch(text)) {
       final key = searchKey(text);
       matches = (a) =>
@@ -345,15 +349,33 @@ class MockModerationRepository implements ModerationRepository {
       }
       if (digits.startsWith('0')) digits = digits.substring(1);
       if (digits.isEmpty) return const <Account>[];
+      exactPhone = digits.length == 10;
       matches = (a) => a.user.phone.contains(digits);
     }
-    return (db.accounts.values
-            .where((a) => !db.blockedAccounts.contains(a.user.id) && matches(a))
-            .toList()
-          ..sort((a, b) => compareTurkish(a.user.fullName, b.user.fullName)))
-        .take(_searchLimit)
-        .toList();
+    final found =
+        (db.accounts.values
+                .where(
+                  (a) => !db.blockedAccounts.contains(a.user.id) && matches(a),
+                )
+                .toList()
+              ..sort(
+                (a, b) => compareTurkish(a.user.fullName, b.user.fullName),
+              ))
+            .take(_searchLimit);
+    return [
+      for (final account in found)
+        exactPhone
+            ? account
+            : account.withPhone(_displayPhone(account.user.phone)),
+    ];
   });
+
+  /// "5** *** ** 67": ilk hane ve son iki hane görünür (sunucudaki
+  /// `PhoneMask.Display`). 10 rakam değilse hiçbir hane gösterilmez.
+  static String _displayPhone(String phone) =>
+      RegExp(r'^\d{10}$').hasMatch(phone)
+      ? '${phone[0]}** *** ** ${phone.substring(8)}'
+      : '*** *** ** **';
 
   @override
   Future<User> setModerator(String userId, bool enabled) => db.write(() {

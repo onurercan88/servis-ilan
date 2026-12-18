@@ -4,6 +4,19 @@
 	email {$ACME_EMAIL}
 	# Yönetim arayüzünü dışarı açma.
 	admin off
+
+	# Yavaş ya da şişirilmiş istekle bağlantıları ve belleği tüketmeyi sınırlar (Caddy'nin varsayılanı başlık ve gövde için
+	# süresizdir). Süreler gerçek istemciye göre geniş seçildi: yükleme en çok 5 MB'tır ve uygulama görseli küçültüp yükler.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			write 60s
+			idle 2m
+		}
+		# Uygulamanın başlıkları küçüktür (Bearer anahtarı, birkaç standart başlık). API'deki Kestrel sınırı 32 KB'tır.
+		max_header_size 16KiB
+	}
 }
 
 {$API_DOMAIN} {
@@ -37,8 +50,13 @@
 	log {
 		output file /var/log/caddy/access.log {
 			roll_at 00:00
+			# Disk dolmasın diye toplam boyut sınırlıdır: dosya 25 MiB'a varınca da döner ve en çok 400 dosya tutulur
+			# (366 günlük + boyutla dönenler). Sıkıştırılmamış üst sınır 400 x 25 MiB = 10 GiB; döndürülen dosyalar gzip'lenir,
+			# gerçek kullanım bunun çok altındadır. Günde ~25 MiB'tan fazla kayıt (kabaca 25-30 bin istek) oluşursa ya da
+			# saldırıda dosyalar 366 günden önce silinir: bu durumda kayıtları sunucu dışına alın (server/README.md "Güncelleme, geri alma ve günlükler").
 			# Varsayılanlar (10 dosya, 90 gün) günlük dosyada kayıtları erken siler.
-			roll_keep 5000
+			roll_size 25MiB
+			roll_keep 400
 			roll_keep_for 366d
 		}
 		format filter {

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.Errors;
 using ServisIlan.Api.Infrastructure.Files;
 using ServisIlan.Api.Infrastructure.RateLimiting;
@@ -48,12 +49,14 @@ public sealed class FilesController(FileUploadService uploads, IFileStore store)
     /// Yüklenen dosyayı sunar. Ad yalnızca sunucunun ürettiği biçime uymalıdır (32 onaltılık hane + .jpg/.png): yol
     /// gezintisi, dizin listeleme ve başka dosyaya erişim mümkün değildir. İçerik türü uzantıdan gelir; tarayıcı tahmin
     /// etmesin diye nosniff, içerik komut dosyası çalıştırmasın diye kısıtlayıcı CSP. Ad rastgele olduğundan içerik
-    /// değişmez: uzun süreli önbellek güvenlidir. Oturum gerektirmez (uygulama görseli doğrudan adresten çeker).
+    /// değişmez: uzun süreli önbellek güvenlidir. Oturum gerektirmez (uygulama görseli doğrudan adresten çeker); bu yüzden
+    /// Authorization başlığı okunmaz. Sınırsız değildir: IP başına geniş bir sınır vardır (<c>RateLimit:Media</c>).
     /// </summary>
     [HttpGet("uploads/{name}")]
     [HttpHead("uploads/{name}")]
     [AllowAnonymous]
-    [DisableRateLimiting]
+    [IgnoreBearer]
+    [EnableRateLimiting(RateLimitPolicies.Media)]
     public IActionResult Get(string name)
     {
         var stream = UploadFileNames.IsValid(name) ? store.OpenRead(name) : null;

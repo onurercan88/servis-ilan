@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/models.dart';
+import '../../providers/core_providers.dart';
 import '../../providers/saved_search_providers.dart';
 import '../../providers/search_provider.dart';
 import '../../providers/session_provider.dart';
@@ -93,6 +94,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(searchFilterProvider);
+    // Sonuçlar, yazma durana kadar önceki süzgece aittir.
+    final applied = ref.watch(appliedSearchFilterProvider);
     final results = ref.watch(searchResultsProvider);
     final chips = _chips(filter);
     final theme = Theme.of(context);
@@ -123,8 +126,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     controller: _query,
                     focusNode: _focus,
                     textInputAction: TextInputAction.search,
-                    onChanged: (value) =>
-                        _update(filter.copyWith(query: value)),
+                    // Her tuş vuruşunda istek atılmaz: sonuçlar yazma
+                    // durunca gelir, klavyedeki "ara" tuşu beklemeyi atlar.
+                    onChanged: (value) => _update(
+                      ref.read(searchFilterProvider).copyWith(query: value),
+                    ),
+                    onSubmitted: (_) =>
+                        ref.read(appliedSearchFilterProvider.notifier).flush(),
                     onTapOutside: (_) => _focus.unfocus(),
                     decoration: InputDecoration(
                       hintText: 'İlan, ilçe veya güzergâh',
@@ -193,7 +201,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               onRefresh: () => ref.refresh(searchResultsProvider.future),
               child: AsyncView(
                 value: results,
-                dataKey: filter,
+                dataKey: applied,
                 onRetry: () => ref.invalidate(searchResultsProvider),
                 builder: (listings) {
                   if (listings.isEmpty) {
@@ -249,23 +257,28 @@ class _AlertButton extends ConsumerWidget {
 
   final SearchFilter filter;
 
-  Future<void> _save(BuildContext context, WidgetRef ref) async {
-    if (ref.read(accountProvider) == null) {
-      await showLoginSheet(
-        context,
-        'Yeni ilanlardan haber almak için giriş yapın.',
-      );
-      return;
-    }
-    try {
-      await ref.read(savedSearchActionsProvider).create(filter);
-      if (context.mounted) {
-        showMessage(context, 'Uyan yeni ilan yayınlanınca haber vereceğiz.');
-      }
-    } catch (error) {
-      if (context.mounted) showMessage(context, errorMessage(error));
-    }
-  }
+  /// Çift dokunuş ikinci kayıt isteği ya da ikinci giriş penceresi açmaz.
+  Future<void> _save(BuildContext context, WidgetRef ref) =>
+      ref.read(inFlightProvider).run(() async {
+        if (ref.read(accountProvider) == null) {
+          await showLoginSheet(
+            context,
+            'Yeni ilanlardan haber almak için giriş yapın.',
+          );
+          return;
+        }
+        try {
+          await ref.read(savedSearchActionsProvider).create(filter);
+          if (context.mounted) {
+            showMessage(
+              context,
+              'Uyan yeni ilan yayınlanınca haber vereceğiz.',
+            );
+          }
+        } catch (error) {
+          if (context.mounted) showMessage(context, errorMessage(error));
+        }
+      }, key: 'saved-search:create');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

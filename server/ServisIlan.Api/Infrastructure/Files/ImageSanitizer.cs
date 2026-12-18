@@ -74,7 +74,9 @@ public static class ImageSanitizer
             return 1;
         }
 
-        var directory = U32(tiff, 4, little);
+        // Dosyadan gelen 32 bitlik ofset ile hesaplar long yapılır: uint toplamı sarılıp sınır denetimini geçerdi (0xFFFFFFFE + 2 = 0).
+        // Ofset dosya içinde değilse EXIF bozuktur: yön yok sayılır (düz), görsel reddedilmez.
+        long directory = U32(tiff, 4, little);
         if (directory + 2 > tiff.Length)
         {
             return 1;
@@ -83,7 +85,7 @@ public static class ImageSanitizer
         var count = U16(tiff, (int)directory, little);
         for (var n = 0; n < count; n++)
         {
-            var entry = (long)directory + 2 + (n * 12L);
+            var entry = directory + 2 + (n * 12L);
             if (entry + 12 > tiff.Length)
             {
                 break;

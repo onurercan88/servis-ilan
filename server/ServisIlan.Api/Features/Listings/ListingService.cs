@@ -113,13 +113,13 @@ public sealed class ListingService(
         var now = clock.GetUtcNow();
         var content = ListingValidator.Validate(request, Today(now));
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockUserAsync(userId, cancellationToken);
+        // Sahip kilitten SONRA okunur: eşzamanlı hesap silme bittiyse hesap artık etkin değildir ve silinmiş hesaba ilan yazılmaz.
         var owner = await db.Users.AsNoTracking().Include(u => u.Company)
             .FirstOrDefaultAsync(u => u.Id == userId && u.Status == UserStatus.Active, cancellationToken)
             ?? throw ApiException.Unauthorized();
         var ownerName = owner.Company?.Name ?? NameMasker.Mask(owner.FullName);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await LockUserAsync(userId, cancellationToken);
         await EnsureNotDuplicateAsync(userId, content.DuplicateKey(), excludeId: null, now, cancellationToken);
         await EnsureOpenCapacityAsync(userId, excludeId: null, now, cancellationToken);
         await ConsumeDailyAsync(
@@ -279,7 +279,7 @@ public sealed class ListingService(
         // Listenin başına dönme günde sınırlı: "yayından kaldır, yeniden yayınla" döngüsü ilanı sürekli öne alamasın.
         // Hak dolunca ilan yine yayınlanır, yalnızca sırası değişmez.
         if (!wasActive &&
-            (await quota.TryConsumeAsync("listing.bump", listing.Id.ToString("N"), Day, limits.Value.BumpsPerListingPerDay, cancellationToken)).Allowed)
+            (await quota.TryConsumeAsync(db, "listing.bump", listing.Id.ToString("N"), Day, limits.Value.BumpsPerListingPerDay, cancellationToken)).Allowed)
         {
             listing.PublishedAt = now;
         }
@@ -302,7 +302,8 @@ public sealed class ListingService(
     {
         var userId = current.RequiredUserId;
         var reason = request.Reason ?? throw ApiException.Validation("Şikâyet nedenini seçin.");
-        var note = ListingValidator.CleanText(request.Note, "Şikâyet notu", 1000, required: false, multiline: true);
+        // Not yalnızca yetkiliye gider: kanıt olarak bağlantı yazılabilir (telefon yine yasak).
+        var note = ListingValidator.CleanText(request.Note, "Şikâyet notu", 1000, required: false, multiline: true, allowContactChannels: true);
 
         var ownerId = await db.Listings.AsNoTracking().Approved()
             .Where(l => l.Id == id)
@@ -326,28 +327,55 @@ public sealed class ListingService(
             return;
         }
 
-        await ConsumeDailyAsync(
-            "report.create",
-            userId,
-            abuse.Value.Quotas.ReportPerDay,
-            $"Bugün en fazla {abuse.Value.Quotas.ReportPerDay} şikâyet gönderebilirsiniz. Yarın tekrar deneyin.",
-            cancellationToken);
+        // Aynı kullanıcının aynı ilan için eşzamanlı şikâyetleri (çift dokunma, otomatik yeniden deneme) sıraya girer
+        // (ContactAsync ile aynı desen): ikincisi birincinin kaydını görür, günlük kotadan harcamaz ve benzersizlik ihlali
+        // (23505) hiç oluşmaz. Kota ve ekleme AYNI işlemdedir: ekleme başarısız olursa sayaç da geri alınır. Çift kilidi yalnızca
+        // bu çift içindir; başka kullanıcıların ya da başka ilanların şikâyetini bekletmez (kullanıcı kilidi yalnızca AYNI kullanıcının
+        // ilan yazan işlemleriyle ve hesap silmeyle sıralar).
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            // Önce kullanıcı kilidi (hesap silme de önce bunu alır) ve hesabın hâlâ etkin olduğu kilidin İÇİNDE doğrulanır: silme bittiyse 401,
+            // silinmiş hesaba şikâyetçi kimliği yazılmaz. Sonra çift kilidi: SIRA SABİTTİR (kullanıcı, sonra çift); çift kilidini başka kod
+            // almadığı için döngü olmaz. Kilitsiz bir yoldan yine de sızan satırı bakım işi temizler (ReporterId NULL olur).
+            await UserWriteLocks.AcquireForActiveUserAsync(db, UserWriteLocks.Listing(userId), userId, cancellationToken);
+            var key = $"report.create:{userId:N}:{id:N}";
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+            if (await db.ListingReports.AnyAsync(r => r.ListingId == id && r.ReporterId == userId, cancellationToken))
+            {
+                return;
+            }
 
-        db.ListingReports.Add(new ListingReport
-        {
-            ListingId = id,
-            ReporterId = userId,
-            Reason = reason,
-            Note = note,
-            CreatedAt = clock.GetUtcNow(),
-        });
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            // Aynı kullanıcının eşzamanlı ikinci isteği yarışı kaybetti: şikâyet zaten kayıtlı.
+            await ConsumeDailyAsync(
+                "report.create",
+                userId,
+                abuse.Value.Quotas.ReportPerDay,
+                $"Bugün en fazla {abuse.Value.Quotas.ReportPerDay} şikâyet gönderebilirsiniz. Yarın tekrar deneyin.",
+                cancellationToken);
+
+            db.ListingReports.Add(new ListingReport
+            {
+                ListingId = id,
+                ReporterId = userId,
+                Reason = reason,
+                Note = note,
+                CreatedAt = clock.GetUtcNow(),
+            });
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Kilit nedeniyle olmaması gereken yarış (ör. başka yoldan eklenen aynı şikâyet): işlem geri alınır, kota harcanmaz;
+                // şikâyet zaten kayıtlı olduğundan istek sessizce başarılıdır.
+                return;
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            {
+                // İlan, varlık denetimiyle ekleme arasında silindi (sahibi sildi ya da hesabını kapattı): işlem geri alınır, kota harcanmaz.
+                throw ListingNotFound();
+            }
         }
 
         await blocker.BlockAsync(reportedMark, ReportMemory, "report.seen", cancellationToken);
@@ -377,6 +405,8 @@ public sealed class ListingService(
 
             // Aynı kullanıcının aynı ilan için eşzamanlı istekleri (çift dokunma, otomatik yeniden deneme) sıraya girer: ikincisi
             // birincinin "görüldü" işaretini görür ve sayılmaz. Kilit yalnızca bu çift içindir; başka istekleri bekletmez.
+            // Sayaçlar bu işlemle AYNI bağlantıda çalışır (ContactRevealGuard); paylaşılan ağ sayaç satırları işlem bitene dek
+            // (birkaç ms) kilitli kalır, aynı ağdan gelen başka bakışlar yalnızca o kadar bekler.
             bool isNewReveal;
             await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
             {
@@ -443,11 +473,8 @@ public sealed class ListingService(
         return listing;
     }
 
-    private Task LockUserAsync(Guid userId, CancellationToken cancellationToken)
-    {
-        var key = $"listing.write:{userId:N}";
-        return db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
-    }
+    private Task LockUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        UserWriteLocks.AcquireAsync(db, UserWriteLocks.Listing(userId), cancellationToken);
 
     private async Task EnsureNotDuplicateAsync(Guid userId, string key, Guid? excludeId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -500,9 +527,13 @@ public sealed class ListingService(
         }
     }
 
+    /// <summary>
+    /// Günlük kotayı tüketir. Sayaç bu sınıfın kendi bağlamında (işlem açıksa AYNI bağlantıda) çalışır: işlem bağlantıyı tutarken
+    /// havuzdan ikinci bağlantı istenseydi, havuz dolunca istekler birbirini beklerdi (bkz. <see cref="IQuotaCounter"/>).
+    /// </summary>
     private async Task ConsumeDailyAsync(string bucket, Guid userId, int limit, string message, CancellationToken cancellationToken)
     {
-        var result = await quota.TryConsumeAsync(bucket, await quotaSubject.ForAsync(userId, cancellationToken), Day, limit, cancellationToken);
+        var result = await quota.TryConsumeAsync(db, bucket, await quotaSubject.ForAsync(userId, cancellationToken), Day, limit, cancellationToken);
         if (!result.Allowed)
         {
             throw ApiException.RateLimited(result.RetryAfter, message);

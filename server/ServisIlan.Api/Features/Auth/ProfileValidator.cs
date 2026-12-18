@@ -64,6 +64,11 @@ internal static partial class ProfileValidator
         if (role == UserRole.Company)
         {
             company = CleanName(companyName, "Firma adı", MaxCompanyNameLength);
+            // Numara ad ile firma adı arasına bölünmüş olabilir (ikisi de ilanlarda yan yana görünür).
+            if (PhoneTextGuard.ContainsPhoneAcross(name, company))
+            {
+                throw ApiException.Validation("Telefon numarası yazmayın.");
+            }
         }
 
         DriverData? driverData = null;
@@ -167,8 +172,10 @@ internal static partial class ProfileValidator
     }
 
     /// <summary>
-    /// Kişi/firma adı: fazla boşluk tek boşluğa iner, kontrol ve biçim karakterleri (sıfır genişlikli, yön değiştiren)
-    /// reddedilir, harf içermeli, telefon numarası içeremez (ilanlarda herkese görünür).
+    /// Kişi/firma adı: fazla boşluk tek boşluğa iner, kontrol ve biçim karakterleri (sıfır genişlikli, yön değiştiren) ve
+    /// görünmez dolgu harfleri (Hangul dolgu) reddedilir, harf içermeli, telefon numarası ve başka iletişim kanalı (e-posta,
+    /// @kullanıcı adı, bağlantı) içeremez (ilanlarda herkese görünür, onaysız yayılır). Uzunluk NFC normalleştirmeden SONRA
+    /// ölçülür: bazı karakterler normalleşince 2-3 karaktere açılır ve sütunu (120) aşardı.
     /// </summary>
     internal static string CleanName(string? value, string label, int maxLength)
     {
@@ -178,17 +185,12 @@ internal static partial class ProfileValidator
             throw ApiException.Validation($"{label} zorunlu.");
         }
 
-        if (text.Length > maxLength)
-        {
-            throw ApiException.Validation($"{label} en fazla {maxLength} karakter olabilir.");
-        }
-
         var hasLetter = false;
         foreach (var ch in text)
         {
             var category = CharUnicodeInfo.GetUnicodeCategory(ch);
             if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse
-                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator || PhoneTextGuard.IsInvisibleFiller(ch))
             {
                 throw ApiException.Validation($"{label} geçersiz karakter içeriyor.");
             }
@@ -201,12 +203,24 @@ internal static partial class ProfileValidator
             throw ApiException.Validation($"{label} harf içermeli.");
         }
 
+        // Vekil (surrogate) karakterler yukarıda reddedildi; kalan metin geçerli Unicode'dur, Normalize atmaz.
+        text = text.Normalize(NormalizationForm.FormC);
+        if (text.Length > maxLength)
+        {
+            throw ApiException.Validation($"{label} en fazla {maxLength} karakter olabilir.");
+        }
+
         if (PhoneTextGuard.ContainsPhone(text))
         {
             throw ApiException.Validation("Telefon numarası yazmayın.");
         }
 
-        return text.Normalize(NormalizationForm.FormC);
+        if (ContactChannelGuard.ContainsChannel(text))
+        {
+            throw ApiException.Validation($"{label} e-posta, kullanıcı adı (@) ya da bağlantı içeremez.");
+        }
+
+        return text;
     }
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]

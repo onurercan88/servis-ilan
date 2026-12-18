@@ -45,12 +45,24 @@ class OtpScreen extends ConsumerStatefulWidget {
 class _OtpScreenState extends ConsumerState<OtpScreen> {
   static const _tabs = ['/home', '/search', '/create', '/account'];
 
+  /// "Tekrar gönder" başarısız olunca sunucu süre bildirmediyse bekleme:
+  /// hata alan kullanıcı düğmeye art arda basıp istek yağdırmasın.
+  static const _failedResendWait = Duration(seconds: 5);
+
   final _code = TextEditingController();
   Timer? _timer;
   var _remaining = 0;
+
+  /// Sunucu doğrulamayı süreli reddettiyse (429, kilit) sayım bitene kadar
+  /// "Doğrula" da kapalıdır; yeniden denemek yalnızca bekleme süresini uzatır.
+  var _locked = false;
   var _busy = false;
   var _resending = false;
   var _notRegistered = false;
+
+  /// Sunucunun reddettiği son kod: aynı kodla 6. haneden otomatik doğrulama
+  /// döngüye girmesin.
+  String? _rejectedCode;
   String? _error;
 
   @override
@@ -59,16 +71,24 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     _startCountdown(widget.args.resendIn);
   }
 
-  void _startCountdown(Duration wait) {
+  void _startCountdown(Duration wait, {bool lock = false}) {
     _timer?.cancel();
     _remaining = (wait.inMilliseconds / 1000).ceil();
+    _locked = lock && _remaining > 0;
     if (_remaining <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      setState(() => _remaining--);
+      setState(() {
+        _remaining--;
+        if (_remaining <= 0) _locked = false;
+      });
       if (_remaining <= 0) timer.cancel();
     });
   }
+
+  /// Uzun beklemeler (ör. 60 dakikalık kilit) dakikayla gösterilir.
+  String _waitLabel() =>
+      _remaining > 90 ? '${(_remaining / 60).ceil()} dk' : '$_remaining sn';
 
   @override
   void dispose() {
@@ -86,10 +106,18 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
           .read(otpRequestsProvider)
           .send(widget.args.phone);
       if (!mounted) return;
-      setState(() => _startCountdown(ticket.resendIn));
+      setState(() {
+        _rejectedCode = null;
+        _startCountdown(ticket.resendIn);
+      });
       showMessage(context, 'Kod tekrar gönderildi.');
     } catch (error) {
-      if (mounted) showMessage(context, errorMessage(error));
+      if (!mounted) return;
+      // Sunucu bekleme süresi bildirdiyse (429, kilit) düğme o süre kapalı
+      // kalır; bildirmediyse kısa bir bekleme konur.
+      final wait = error is AppException ? error.retryAfter : null;
+      setState(() => _startCountdown(wait ?? _failedResendWait));
+      showMessage(context, errorMessage(error));
     } finally {
       _resending = false;
     }
@@ -108,11 +136,12 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   }
 
   Future<void> _verify() async {
-    if (_busy) return;
+    if (_busy || _locked) return;
     if (_code.text.length != 6) {
       setState(() => _error = '6 haneli kodu girin');
       return;
     }
+    final code = _code.text;
     final router = GoRouter.of(context);
     final session = ref.read(sessionProvider.notifier);
     final returnLocation = ref.read(returnLocationProvider.notifier);
@@ -123,10 +152,10 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     });
     try {
       if (registration != null) {
-        await session.register(registration, _code.text);
+        await session.register(registration, code);
         _finish(router, returnLocation.take());
       } else {
-        final account = await session.login(widget.args.phone, _code.text);
+        final account = await session.login(widget.args.phone, code);
         if (account != null) {
           _finish(router, returnLocation.take());
         } else if (mounted) {
@@ -134,7 +163,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         }
       }
     } catch (error) {
-      if (mounted) setState(() => _error = errorMessage(error));
+      if (mounted) {
+        setState(() {
+          _error = errorMessage(error);
+          _rejectedCode = code;
+          final wait = error is AppException ? error.retryAfter : null;
+          if (wait != null) _startCountdown(wait, lock: true);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -180,12 +216,13 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                 errorText: _error,
               ),
               onChanged: (value) {
-                if (value.length == 6) _verify();
+                // Reddedilen kod, değiştirilmeden yeniden denenmez.
+                if (value.length == 6 && value != _rejectedCode) _verify();
               },
             ),
             const SizedBox(height: AppSpacing.xl),
             FilledButton(
-              onPressed: _busy ? null : _verify,
+              onPressed: _busy || _locked ? null : _verify,
               child: _busy
                   ? const SizedBox.square(
                       dimension: 22,
@@ -198,7 +235,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               onPressed: _remaining > 0 ? null : _resend,
               child: Text(
                 _remaining > 0
-                    ? 'Tekrar gönder ($_remaining sn)'
+                    ? 'Tekrar gönder (${_waitLabel()})'
                     : 'Kodu tekrar gönder',
               ),
             ),

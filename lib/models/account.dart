@@ -49,6 +49,13 @@ class Account {
     hostess: hostess,
   );
 
+  Account withPhone(String phone) => Account(
+    user: user.withPhone(phone),
+    company: company,
+    driver: driver,
+    hostess: hostess,
+  );
+
   Map<String, dynamic> toJson() => {
     'user': user.toJson(),
     'company': company?.toJson(),
