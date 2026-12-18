@@ -35,6 +35,13 @@ final _phoneInText = RegExp(
 
 /// Herkese açık metinler numara içeremez: telefon yalnızca sahibinin izniyle
 /// gösterilir.
+///
+/// Bu yalnızca hızlı bir ön denetimdir ve bilerek sunucudan dardır: sunucu
+/// ayrıca alanlara bölünmüş numaraları ve iletişim kanallarını (e-posta,
+/// @kullanıcı adı, bağlantı) reddeder. İstemci bu kuralları aynalamaz (iki
+/// kopya ayrışır; istemci sunucudan sıkı olursa geçerli metni reddederdi);
+/// sunucunun 400 iletisi ilan, profil ve şikâyet ekranlarında olduğu gibi
+/// gösterilir (bkz. `fix_server_message_shown_test.dart`).
 String? validateNoPhone(String? value) =>
     _phoneInText.hasMatch(value ?? '') ? 'Telefon numarası yazmayın.' : null;
 

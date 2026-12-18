@@ -17,6 +17,41 @@ public sealed class DatabaseOptions
 
     /// <summary>ConnectionStrings:Default değerinden doldurulur.</summary>
     public string ConnectionString { get; set; } = "";
+
+    /// <summary>
+    /// Havuzdaki en çok bağlantı sayısı (varsayılan 40). Npgsql'in kendi varsayılanı 100'dür ve PostgreSQL'in varsayılan
+    /// <c>max_connections</c> değeriyle (100) aynıdır: yedek, <c>psql</c> ya da ikinci bir örnek için pay kalmaz. Bu değer
+    /// <c>max_connections</c> değerinin (compose: 200) belirgin altında olmalıdır. <c>ConnectionStrings:Default</c> içinde
+    /// "Maximum Pool Size" AÇIKÇA yazılmışsa o geçerlidir, bu ayar yok sayılır.
+    /// </summary>
+    public int MaxPoolSize { get; set; } = 40;
+
+    /// <summary>
+    /// Npgsql'e verilecek bağlantı metni: "Maximum Pool Size" metinde açıkça yoksa <see cref="MaxPoolSize"/> eklenir.
+    /// Metin geçersizse olduğu gibi döner (hatayı doğrulayıcı bildirir).
+    /// </summary>
+    public string BuildConnectionString()
+    {
+        if (string.IsNullOrWhiteSpace(ConnectionString))
+        {
+            return ConnectionString;
+        }
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(ConnectionString);
+            if (!builder.ShouldSerialize("Maximum Pool Size"))
+            {
+                builder.MaxPoolSize = MaxPoolSize;
+            }
+
+            return builder.ConnectionString;
+        }
+        catch (ArgumentException)
+        {
+            return ConnectionString;
+        }
+    }
 }
 
 internal sealed class DatabaseOptionsValidator(IHostEnvironment environment) : IValidateOptions<DatabaseOptions>
@@ -24,6 +59,11 @@ internal sealed class DatabaseOptionsValidator(IHostEnvironment environment) : I
     public ValidateOptionsResult Validate(string? name, DatabaseOptions options)
     {
         var errors = new List<string>();
+        if (options.MaxPoolSize is < 5 or > 500)
+        {
+            errors.Add("Database:MaxPoolSize 5 ile 500 arasında olmalı (PostgreSQL max_connections değerinin belirgin altında).");
+        }
+
         if (string.IsNullOrWhiteSpace(options.ConnectionString))
         {
             errors.Add("ConnectionStrings:Default boş. PostgreSQL bağlantı metnini verin (ortam değişkeni: ConnectionStrings__Default).");
@@ -253,4 +293,46 @@ public sealed class MaintenanceOptions
 
     /// <summary>Çalışma aralığı (dakika).</summary>
     public int IntervalMinutes { get; set; } = 60;
+}
+
+/// <summary>
+/// Saklama süreleri (bölüm: Retention): kişisel veri içerebilen kayıtlar sonsuza dek kalmasın (KVKK). Süre gün cinsindendir;
+/// 0 = silme/temizleme yok. Diğer saklama ayarları kendi bölümlerindedir (SMS günlüğü, bildirimler).
+/// </summary>
+public sealed class RetentionOptions
+{
+    public const string Section = "Retention";
+
+    /// <summary>
+    /// Denetim kayıtları (<c>audit_logs</c>) bu günden sonra silinir. Kayıtlar kimlik ve eylem tutar; moderatörün yazdığı serbest
+    /// metin sebep de içerebilir. 0 = hiç silme. Varsayılan 365.
+    /// </summary>
+    public int AuditLogDays { get; set; } = 365;
+
+    /// <summary>
+    /// Şikâyet eden hesabını sildiyse şikâyetin serbest metni (<c>listing_reports.note</c>) çözümlendiği günden (çözümlenmediyse
+    /// açıldığı günden) bu kadar gün sonra boşaltılır; şikâyetin kendisi ve sebebi kalır. 0 = hiç boşaltma. Varsayılan 90.
+    /// </summary>
+    public int ReportNoteDays { get; set; } = 90;
+}
+
+internal sealed class RetentionOptionsValidator : IValidateOptions<RetentionOptions>
+{
+    public ValidateOptionsResult Validate(string? name, RetentionOptions options)
+    {
+        var errors = new List<string>();
+
+        // Çok kısa saklama, olay incelemesine zaman bırakmaz: 0 (kapalı) ya da en az 30 gün.
+        if (options.AuditLogDays is < 0 or (> 0 and < 30) or > 3650)
+        {
+            errors.Add("Retention:AuditLogDays 0 (silme) ya da 30 ile 3650 arasında olmalı.");
+        }
+
+        if (options.ReportNoteDays is < 0 or (> 0 and < 7) or > 3650)
+        {
+            errors.Add("Retention:ReportNoteDays 0 (boşaltma) ya da 7 ile 3650 arasında olmalı.");
+        }
+
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
 }

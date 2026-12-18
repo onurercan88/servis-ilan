@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_config.dart';
+import '../core/utils/in_flight.dart';
 import '../repositories/mock/mock_database.dart';
 import '../services/api_client.dart';
 import '../services/contact_launcher.dart';
@@ -11,6 +12,11 @@ import '../services/token_storage.dart';
 final appConfigProvider = Provider<AppConfig>((ref) => const AppConfig());
 
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Ekrandan bağımsız eylemlerin (süreyi uzat, sil, alarm kur...) çift
+/// dokunuşa karşı ortak koruması. Anahtar eylemi ve hedefini tanımlar:
+/// `'renew:$listingId'`.
+final inFlightProvider = Provider<InFlight>((ref) => InFlight());
 
 /// `main` içinde (testlerde bellek deposuyla) geçersiz kılınır.
 final keyValueStoreProvider = Provider<KeyValueStore>(

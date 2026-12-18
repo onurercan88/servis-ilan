@@ -47,6 +47,9 @@ public sealed class UserBlockService(
             throw ApiException.Validation("Kendinizi engelleyemezsiniz.");
         }
 
+        // Hedefin silinmemiş olduğu kilit DIŞINDA denetlenir ve hedef için kilit ALINMAZ: A->B ile B->A eşzamanlı engellemelerinde iki taraf
+        // birbirinin kilidini bekleyip kilitlenirdi. Hedef bu denetimle ekleme arasında hesabını silerse yetim satır (yalnızca iki kimlik, kişisel veri
+        // yok) kalabilir; engelleyen onu listeden kaldırabilir ve DataRetentionJob süpürür.
         var exists = await db.Users.AsNoTracking().AnyAsync(u => u.Id == blockedId && u.Status != UserStatus.Deleted, cancellationToken);
         if (!exists)
         {
@@ -55,8 +58,7 @@ public sealed class UserBlockService(
 
         // Sayım ve ekleme tek işlemde, kullanıcı başına kilitle: eşzamanlı istekler sınırı aşamaz.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var key = $"block.write:{userId:N}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await UserWriteLocks.AcquireForActiveUserAsync(db, UserWriteLocks.Block(userId), userId, cancellationToken);
 
         if (await db.UserBlocks.AnyAsync(b => b.BlockerId == userId && b.BlockedId == blockedId, cancellationToken))
         {

@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ServisIlan.Api.Domain;
 using ServisIlan.Api.Features.Listings;
 using ServisIlan.Api.Infrastructure.Errors;
@@ -418,5 +419,35 @@ public class ListingAbuseLimitTests(TightListingsApiFactory factory) : IClassFix
 
         factory.Clock.Advance(TimeSpan.FromDays(1));
         Assert.Equal(HttpStatusCode.NoContent, (await reporter.Client.PostJsonAsync($"/api/listings/{ids[2]}/reports", body)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Parallel_reports_of_one_listing_consume_the_daily_quota_once_and_write_no_error_log()
+    {
+        factory.StartFreshDay();
+        var company = await factory.CompanyAsync();
+        var reporter = await factory.ActorAsync(UserRole.Driver);
+        var first = await factory.SeedListingAsync(company.UserId);
+        var second = await factory.SeedListingAsync(company.UserId);
+        var third = await factory.SeedListingAsync(company.UserId);
+        var body = new { reason = "spam", note = "" };
+        factory.Logs.Clear();
+
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 12).Select(async _ =>
+        {
+            using var response = await reporter.Client.PostJsonAsync($"/api/listings/{first}/reports", body);
+            return response.StatusCode;
+        }));
+
+        // Yarışı kaybedenler de sessizce başarılıdır; tek satır, tek kota birimi, hata günlüğü yok.
+        Assert.All(statuses, s => Assert.Equal(HttpStatusCode.NoContent, s));
+        Assert.Equal(1, await factory.WithDbAsync(db => db.ListingReports.CountAsync(r => r.ListingId == first && r.ReporterId == reporter.UserId)));
+        Assert.Equal(1, await CounterAsync("report.create", reporter.UserId));
+        Assert.DoesNotContain(factory.Logs.Entries, e => e.Level >= LogLevel.Error);
+
+        // Günlük hak 2: ilk ilan bir birim harcadı; ikincisi kabul, üçüncüsü sınırda.
+        Assert.Equal(HttpStatusCode.NoContent, (await reporter.Client.PostJsonAsync($"/api/listings/{second}/reports", body)).StatusCode);
+        using var limited = await reporter.Client.PostJsonAsync($"/api/listings/{third}/reports", body);
+        await limited.ExpectRateLimitedAsync();
     }
 }

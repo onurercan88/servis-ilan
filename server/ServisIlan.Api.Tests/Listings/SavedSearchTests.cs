@@ -97,6 +97,35 @@ public class SavedSearchTests(ModerationApiFactory factory) : IClassFixture<Mode
         Assert.Equal(0, await factory.WithDbAsync(db => db.SavedSearches.CountAsync(s => s.UserId == user.UserId)));
     }
 
+    [Theory]
+    [InlineData('"')]
+    [InlineData('\\')]
+    public async Task A_filter_whose_escaped_json_would_not_fit_the_column_is_400_not_a_server_error(char heavy)
+    {
+        var user = await factory.ActorAsync(UserRole.Driver);
+        // 50 ilçe x 58 kaçışlı karakter: her alan sınırı içinde (ilçe 60), ama JSON 4000 karakteri aşar (eskiden 22001, 500).
+        var districts = Enumerable.Range(0, 50).Select(i => new string(heavy, 58) + (char)('a' + (i % 26)) + (char)('a' + (i / 26))).ToArray();
+
+        using var response = await user.Client.PostJsonAsync(Url, new { province = "Ankara", district = districts });
+
+        await response.AssertErrorAsync(HttpStatusCode.BadRequest, ErrorCodes.ValidationError);
+        Assert.Equal(0, await factory.WithDbAsync(db => db.SavedSearches.CountAsync(s => s.UserId == user.UserId)));
+    }
+
+    [Theory]
+    [InlineData("""{"province":"Ankara\u0000"}""")]
+    [InlineData("""{"q":"a\u0000b"}""")]
+    [InlineData("""{"province":"Ankara","district":["\u0000"]}""")]
+    public async Task A_nul_character_in_the_filter_is_400_not_a_server_error(string body)
+    {
+        var user = await factory.ActorAsync(UserRole.Driver);
+
+        using var response = await user.Client.PostRawAsync(Url, body);
+
+        await response.AssertErrorAsync(HttpStatusCode.BadRequest, ErrorCodes.ValidationError);
+        Assert.Equal(0, await factory.WithDbAsync(db => db.SavedSearches.CountAsync(s => s.UserId == user.UserId)));
+    }
+
     [Fact]
     public async Task Three_alerts_are_allowed_and_an_existing_one_stays_idempotent()
     {

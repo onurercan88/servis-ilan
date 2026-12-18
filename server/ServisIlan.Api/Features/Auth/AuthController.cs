@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.RateLimiting;
 
 namespace ServisIlan.Api.Features.Auth;
@@ -12,7 +13,7 @@ namespace ServisIlan.Api.Features.Auth;
 /// </summary>
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController(OtpService otp, AuthService auth) : ControllerBase
+public sealed class AuthController(OtpService otp, AuthService auth, ICurrentUser current) : ControllerBase
 {
     [HttpPost("otp")]
     [AllowAnonymous]
@@ -43,6 +44,14 @@ public sealed class AuthController(OtpService otp, AuthService auth) : Controlle
         const string prefix = "Bearer ";
         var token = header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? header[prefix.Length..].Trim() : null;
         await auth.LogoutAsync(token, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Kullanıcının tüm cihazlardaki açık oturumlarını (bu istek dahil) iptal eder.</summary>
+    [HttpPost("logout-all")]
+    public async Task<IActionResult> LogoutAll(CancellationToken cancellationToken)
+    {
+        await auth.LogoutAllAsync(current.RequiredUserId, cancellationToken);
         return NoContent();
     }
 }

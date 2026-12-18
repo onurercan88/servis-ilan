@@ -26,22 +26,37 @@ class OtpRequests {
   final DateTime Function() clock;
   final _sentAt = <String, DateTime>{};
 
+  /// Yanıtı beklenen istekler. "Gönderildi" kaydı yanıttan sonra yazıldığı
+  /// için eşzamanlı çağrılar (çift dokunuş) burada tek isteğe indirilir.
+  final _pending = <String, Future<OtpTicket>>{};
+
   /// Geçerli bir kod yoksa ister.
-  Future<OtpTicket> ensureSent(String phone) async {
+  Future<OtpTicket> ensureSent(String phone) {
+    final pending = _pending[phone];
+    if (pending != null) return pending;
     final sentAt = _sentAt[phone];
     if (sentAt != null) {
       final age = clock().difference(sentAt);
       // Cihaz saati geri alınmışsa yaş eksi çıkar: eski kayda güvenilmez.
       if (!age.isNegative && age < reuseFor) {
         final left = resendAfter - age;
-        return (sent: false, resendIn: left.isNegative ? Duration.zero : left);
+        return Future.value((
+          sent: false,
+          resendIn: left.isNegative ? Duration.zero : left,
+        ));
       }
     }
     return send(phone);
   }
 
-  /// Her durumda yeni kod ister ("Tekrar gönder").
-  Future<OtpTicket> send(String phone) async {
+  /// Her durumda yeni kod ister ("Tekrar gönder"). Aynı numara için istek
+  /// sürerken yeni istek atılmaz, o isteğin sonucu paylaşılır.
+  Future<OtpTicket> send(String phone) =>
+      _pending[phone] ??= _send(phone).whenComplete(() {
+        _pending.remove(phone);
+      });
+
+  Future<OtpTicket> _send(String phone) async {
     await _request(phone);
     _sentAt[phone] = clock();
     return (sent: true, resendIn: resendAfter);

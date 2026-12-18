@@ -38,7 +38,14 @@ public interface ISmsDispatcher
 {
     /// <param name="normalizedPhone">10 hane 5XXXXXXXXX (PhoneNumber.Normalize çıktısı); başka biçim ArgumentException verir.</param>
     /// <param name="challengeId">İlgili OtpChallenge kimliği (günlük bağlantısı ve dönüşüm ölçümü için).</param>
-    Task<SmsDispatchResult> SendOtpAsync(string normalizedPhone, string code, Guid? challengeId, CancellationToken cancellationToken);
+    /// <param name="beforeSend">
+    /// Doluysa gönderim hakkı alındıktan SONRA, SMS sağlayıcıya gitmeden ÖNCE bir kez çağrılır (ör. kodu kaydetmek): sınıra takılan
+    /// istek için çağrılmaz. Hata fırlatırsa SMS GÖNDERİLMEZ ve hata çağırana iletilir; böylece gönderilen SMS'in kodu kaydedilemediği için
+    /// kullanıcıya boşuna harcanmaz. SMS hiç gitmediğinden günlük satırı <see cref="SmsSendResult.Blocked"/> / <c>before_send_failed</c>
+    /// yazılır: telefon bekleme ve pencereleri, ağ sayaçları ve genel tavan bu satırı SAYMAZ (kullanıcı hemen yeniden deneyebilir).
+    /// Sağlayıcı hatasının tersi: sağlayıcı SMS'i iletmiş olabilir, o satır sayılır.
+    /// </param>
+    Task<SmsDispatchResult> SendOtpAsync(string normalizedPhone, string code, Guid? challengeId, CancellationToken cancellationToken, Func<Task>? beforeSend = null);
 
     /// <summary>
     /// SMS GÖNDERMEDEN aynı sınırları işletir (engelli hesap/numara için): sınıra takılırsa Send ile aynı sonucu verir; takılmazsa
@@ -60,14 +67,17 @@ internal sealed class SmsDispatcher(
 {
     private static readonly TimeSpan AlertEvery = TimeSpan.FromMinutes(5);
 
-    public Task<SmsDispatchResult> SimulateOtpAsync(string normalizedPhone, Guid? challengeId, CancellationToken cancellationToken) =>
-        DispatchAsync(normalizedPhone, null, challengeId, cancellationToken);
+    /// <summary>Gönderimden önceki adım (kod kaydı) başarısız olduğunda günlük satırına yazılan neden.</summary>
+    internal const string BeforeSendFailedReason = "before_send_failed";
 
-    public Task<SmsDispatchResult> SendOtpAsync(string normalizedPhone, string code, Guid? challengeId, CancellationToken cancellationToken) =>
-        DispatchAsync(normalizedPhone, code, challengeId, cancellationToken);
+    public Task<SmsDispatchResult> SimulateOtpAsync(string normalizedPhone, Guid? challengeId, CancellationToken cancellationToken) =>
+        DispatchAsync(normalizedPhone, null, challengeId, null, cancellationToken);
+
+    public Task<SmsDispatchResult> SendOtpAsync(string normalizedPhone, string code, Guid? challengeId, CancellationToken cancellationToken, Func<Task>? beforeSend = null) =>
+        DispatchAsync(normalizedPhone, code, challengeId, beforeSend, cancellationToken);
 
     /// <param name="code">null ise SMS gönderilmez (benzetim).</param>
-    private async Task<SmsDispatchResult> DispatchAsync(string normalizedPhone, string? code, Guid? challengeId, CancellationToken cancellationToken)
+    private async Task<SmsDispatchResult> DispatchAsync(string normalizedPhone, string? code, Guid? challengeId, Func<Task>? beforeSend, CancellationToken cancellationToken)
     {
         // Premium/uluslararası aralıklara asla SMS gitmez: yalnızca 5XXXXXXXXX.
         if (!PhoneNumber.IsValid(normalizedPhone))
@@ -97,7 +107,23 @@ internal sealed class SmsDispatcher(
         }
 
         // Hak alındı: bundan sonrası isteğin iptaline bağlanmaz. İstemci bağlantısı koparsa sağlayıcı SMS'i yine gönderebilir;
-        // kayıt "Sent" olmazsa devre kesici onu görmez ve kod saklanmaz. Sağlayıcının kendi zaman aşımı vardır.
+        // kayıt "Sent" olmazsa devre kesici onu görmez. Sağlayıcının kendi zaman aşımı vardır.
+        if (beforeSend is not null)
+        {
+            try
+            {
+                await beforeSend();
+            }
+            catch
+            {
+                // SMS KESİN gitmedi (sağlayıcı çağrılmadı): satır "queued" kalmasın ve hiçbir sayaca girmesin diye Blocked yazılır
+                // (UsageLimiter Blocked'ı saymaz). Sağlayıcı hatasında ise iletilmiş olabileceğinden Failed yazılır ve sayılır (aşağıda).
+                // Sonuç yazılamazsa (veritabanı doygun) satır Queued kalır ve sayılır: bu yalnızca bir kullanıcının 60 sn beklemesi demektir.
+                await TryCompleteAsync(decision.LogId, SmsSendResult.Blocked, BeforeSendFailedReason);
+                throw;
+            }
+        }
+
         var stopwatch = Stopwatch.StartNew();
         try
         {
@@ -108,13 +134,29 @@ internal sealed class SmsDispatcher(
             // Sağlayıcı mesajı sır içerebilir: günlüğe tam hata yazılır (telefon İÇERMEZ), tabloya yalnızca tür adı.
             logger.LogError(exception, "OTP SMS sağlayıcı hatası");
             var reason = exception is SmsSendException ? exception.Message : exception.GetType().Name;
-            await limiter.CompleteAsync(decision.LogId, SmsSendResult.Failed, reason, null, CancellationToken.None);
+            await TryCompleteAsync(decision.LogId, SmsSendResult.Failed, reason);
             return new SmsDispatchResult(SmsDispatchStatus.ProviderFailed);
         }
 
         runtime.RecordSendDuration(stopwatch.Elapsed);
-        await limiter.CompleteAsync(decision.LogId, SmsSendResult.Sent, null, null, CancellationToken.None);
+        await TryCompleteAsync(decision.LogId, SmsSendResult.Sent, null);
         return new SmsDispatchResult(SmsDispatchStatus.Sent);
+    }
+
+    /// <summary>
+    /// Sonucu yazar; yazılamazsa (ör. veritabanı yoğun) yalnızca günlüğe düşer. SMS zaten gitti (ya da hiç gitmedi) ve çağıranın
+    /// yapacağı iş (kodu geçerli bırakmak, kaydı silmek) buna bağlı değildir: satır "queued" kalır ve tavan sayaçlarına yine girer.
+    /// </summary>
+    private async Task TryCompleteAsync(Guid logId, SmsSendResult result, string? reason)
+    {
+        try
+        {
+            await limiter.CompleteAsync(logId, result, reason, null, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "SMS günlük satırı sonuçlandırılamadı (sonuç {Result})", result);
+        }
     }
 
     private SmsDispatchResult Denied(UsageDecision decision, string networkKey)

@@ -334,6 +334,7 @@ public class DemoSeedSwitchTests
         s["PublicBaseUrl"] = "https://api.example.test";
         s["Admin:Phones:0"] = "5000000000";
         s["Sms:Provider"] = "console";
+        s["RateLimit:Enabled"] = "true";
     }
 
     [Theory]

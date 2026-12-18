@@ -23,7 +23,10 @@ public sealed class EarlyRateLimitMiddleware(RequestDelegate next, IOptions<Rate
     public async Task InvokeAsync(HttpContext context)
     {
         var endpoint = context.GetEndpoint();
-        if (!options.Value.Enabled || endpoint?.Metadata.GetMetadata<DisableRateLimitingAttribute>() is not null)
+        // Muaf uç (sağlık) ve kendi geniş sınırı olan görsel ucu (Media) genel IP sınırına sayılmaz.
+        if (!options.Value.Enabled ||
+            endpoint?.Metadata.GetMetadata<DisableRateLimitingAttribute>() is not null ||
+            endpoint.IsMediaEndpoint())
         {
             await next(context);
             return;

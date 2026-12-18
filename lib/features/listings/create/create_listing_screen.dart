@@ -6,6 +6,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/in_flight.dart';
 import '../../../models/models.dart';
 import '../../../providers/core_providers.dart';
 import '../../../providers/listing_providers.dart';
@@ -92,6 +93,7 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   late String _pristine;
   late int _step;
   ListingInput? _input;
+  final _flight = InFlight();
   var _busy = false;
 
   /// "Devam" engellenince düğmelerin üstünde gösterilir. Alttan çıkan
@@ -220,7 +222,11 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
     _goTo(2);
   }
 
-  Future<void> _publish() async {
+  /// Onay penceresi de dahil tek seferde çalışır: gönderim sürerken (ya da
+  /// pencere açıkken) gelen ikinci dokunuş ikinci ilan oluşturmasın.
+  Future<void> _publish() => _flight.run(_send);
+
+  Future<void> _send() async {
     final contact = ContactPreference(
       allowCall: _draft.allowCall,
       allowWhatsApp: _draft.allowWhatsApp,

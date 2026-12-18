@@ -10,7 +10,10 @@ public sealed class RateLimitOptions
 {
     public const string Section = "RateLimit";
 
-    /// <summary>false ise hiçbir HTTP hız sınırı uygulanmaz (yalnızca yerel deneme için).</summary>
+    /// <summary>
+    /// false ise hiçbir HTTP hız sınırı uygulanmaz. YALNIZCA Development/Testing: Production/Staging'de false açılışta hata verir
+    /// (sözleşme testi gibi yerel denemeler içindir; compose bu ayarı iletmez).
+    /// </summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>Tüm istekler: IP başına dakikada 300 (kimlik denetiminden ÖNCE çalışır).</summary>
@@ -34,6 +37,9 @@ public sealed class RateLimitOptions
     /// <summary>Herkese açık okuma uçları (ilan listesi/detayı, arama, firma): IP başına dakikada 120 (tarama/scraping koruması).</summary>
     public BrowseLimits Browse { get; set; } = new();
 
+    /// <summary>GET/HEAD /uploads/{ad} (görsel sunma): IP başına dakikada 600. Gevşek tutulur; amaç sınırsız akışı kapatmak.</summary>
+    public MediaLimits Media { get; set; } = new();
+
     public sealed class GeneralLimits { public int IpPerMinute { get; set; } = 300; }
 
     public sealed class OtpRequestLimits
@@ -54,9 +60,11 @@ public sealed class RateLimitOptions
     public sealed class WriteLimits { public int UserPerMinute { get; set; } = 60; }
 
     public sealed class BrowseLimits { public int IpPerMinute { get; set; } = 120; }
+
+    public sealed class MediaLimits { public int IpPerMinute { get; set; } = 600; }
 }
 
-internal sealed class RateLimitOptionsValidator : IValidateOptions<RateLimitOptions>
+internal sealed class RateLimitOptionsValidator(IHostEnvironment environment) : IValidateOptions<RateLimitOptions>
 {
     public ValidateOptionsResult Validate(string? name, RateLimitOptions o)
     {
@@ -70,8 +78,15 @@ internal sealed class RateLimitOptionsValidator : IValidateOptions<RateLimitOpti
             ("RateLimit:Upload:IpPerMinute", o.Upload.IpPerMinute),
             ("RateLimit:Writes:UserPerMinute", o.Writes.UserPerMinute),
             ("RateLimit:Browse:IpPerMinute", o.Browse.IpPerMinute),
+            ("RateLimit:Media:IpPerMinute", o.Media.IpPerMinute),
         };
         var errors = values.Where(v => v.Value < 1).Select(v => $"{v.Key} en az 1 olmalı.").ToList();
+        if (!o.Enabled && !environment.IsRelaxed())
+        {
+            errors.Add("RateLimit:Enabled=false yalnızca Development ve Testing ortamında kullanılabilir. " +
+                       $"Bu ortamda ('{environment.EnvironmentName}') HTTP hız sınırları kapatılamaz: ayarı kaldırın (ortam değişkeni: RateLimit__Enabled).");
+        }
+
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 }

@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
 import '../../services/api_client.dart';
@@ -90,9 +92,27 @@ class ApiSearchRepository implements SearchRepository {
 
   final ApiClient api;
 
+  /// Sürmekte olan arama; yenisi başlayınca iptal edilir.
+  CancelToken? _inFlight;
+
+  /// Son aramanın yanıtı önemlidir: önceki arama bitmemişse yarıda kesilir,
+  /// sunucu ve ağ eski süzgeç için boşuna çalışmaz.
   @override
-  Future<List<Listing>> search(SearchFilter filter) async =>
-      _listings(await api.get('/api/search/listings', query: filter.toQuery()));
+  Future<List<Listing>> search(SearchFilter filter) async {
+    _inFlight?.cancel();
+    final cancel = _inFlight = CancelToken();
+    try {
+      return _listings(
+        await api.get(
+          '/api/search/listings',
+          query: filter.toQuery(),
+          cancel: cancel,
+        ),
+      );
+    } finally {
+      if (identical(_inFlight, cancel)) _inFlight = null;
+    }
+  }
 }
 
 class ApiFavoritesRepository implements FavoritesRepository {

@@ -107,6 +107,11 @@ class ApiAuthRepository implements AuthRepository {
 
   /// Oturum sunucuda da iptal edilir. Sunucuya ulaşılamasa ya da anahtar zaten
   /// geçersiz olsa da çıkış tamamlanır; kullanıcı ağ yüzünden beklemez.
+  ///
+  /// Sunucu iptali başarısız olursa kullanıcıya bildirilmez (bilinçli): çıkış
+  /// yapan kişi beklemeden çıkmak ister ve yerel anahtar silindiği için bu
+  /// cihaz artık oturum açamaz. Anahtardan emin olmak isteyen "Tüm cihazlardan
+  /// çık"ı kullanır; o eylem iptal edilemezse hata gösterir ([logoutAll]).
   @override
   Future<void> logout() async {
     try {
@@ -115,6 +120,24 @@ class ApiAuthRepository implements AuthRepository {
       }
     } catch (_) {
       // Yerel anahtar her durumda silinir.
+    }
+    await api.tokens.clear();
+  }
+
+  /// Önce sunucu iptal eder; hata varsa (ağ, 429, 5xx...) yerel anahtar
+  /// silinmez ve hata iletilir.
+  ///
+  /// İstisna 401: anahtar zaten geçersizdir (sunucu iptal etti ama yanıt
+  /// kayboldu, ya da oturum süresi doldu). Anahtar `/api/auth/` yolunda
+  /// [ApiClient] tarafından silinmez; hata verilseydi kullanıcı her denemede
+  /// aynı hatayı görür, ölü oturum açık kalırdı. İstenen sonuç (bu anahtar
+  /// artık kullanılamaz) gerçekleşmiş olduğundan başarı sayılır.
+  @override
+  Future<void> logoutAll() async {
+    try {
+      await api.post('/api/auth/logout-all');
+    } on AppException catch (error) {
+      if (error.code != 'unauthorized') rethrow;
     }
     await api.tokens.clear();
   }

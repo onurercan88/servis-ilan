@@ -308,6 +308,89 @@ public class ImageSanitizerTests
         Assert.Equal(ImageKind.Png, rgba.Kind);
     }
 
+    // ---- Bozuk EXIF dizin ofseti (uint taşması) ----
+
+    /// <summary>Başlığı geçerli, ilk dizin ofseti verilen değer olan en küçük TIFF (dizin ofseti dosyanın dışında kalabilir).</summary>
+    private static byte[] TiffWithDirectoryOffset(uint offset, bool little)
+    {
+        var tiff = new byte[16];
+        tiff[0] = tiff[1] = little ? (byte)0x49 : (byte)0x4D;
+        if (little)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(tiff.AsSpan(2), 42);
+            BinaryPrimitives.WriteUInt32LittleEndian(tiff.AsSpan(4), offset);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(tiff.AsSpan(2), 42);
+            BinaryPrimitives.WriteUInt32BigEndian(tiff.AsSpan(4), offset);
+        }
+
+        return tiff;
+    }
+
+    public static TheoryData<uint, bool> BadDirectoryOffsets()
+    {
+        var data = new TheoryData<uint, bool>();
+        foreach (var little in new[] { true, false })
+        {
+            // 0xFFFFFFFE ve 0xFFFFFFFF uint toplamında sarılıp denetimi geçerdi (ArgumentOutOfRangeException, 500).
+            foreach (var offset in new uint[] { 15, 16, 17, 100, int.MaxValue, 0x80000000u, 0xFFFFFFFCu, 0xFFFFFFFDu, 0xFFFFFFFEu, 0xFFFFFFFFu })
+            {
+                data.Add(offset, little);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(BadDirectoryOffsets))]
+    public void An_exif_directory_offset_outside_the_data_is_ignored_not_an_error(uint offset, bool little) =>
+        Assert.Equal(1, ImageSanitizer.ReadOrientation(TiffWithDirectoryOffset(offset, little)));
+
+    [Theory]
+    [MemberData(nameof(BadDirectoryOffsets))]
+    public void Jpeg_with_a_bad_exif_directory_offset_is_accepted_without_orientation(uint offset, bool little)
+    {
+        var exif = Segment(0xE1, [.. "Exif\0\0"u8.ToArray(), .. TiffWithDirectoryOffset(offset, little)]);
+        var result = Clean(InsertAfterSoi(TestImages.Jpeg(withMetadata: false), exif));
+
+        Assert.Equal(ImageKind.Jpeg, result.Kind);
+        Assert.Null(TestImages.JpegOrientation(result.Bytes));
+        Assert.DoesNotContain((byte)0xE1, TestImages.JpegMarkers(result.Bytes));
+    }
+
+    [Theory]
+    [MemberData(nameof(BadDirectoryOffsets))]
+    public void Png_with_a_bad_exif_directory_offset_is_accepted_without_orientation(uint offset, bool little)
+    {
+        var result = Clean(TestImages.Png(extraBeforeIdat: [("eXIf", TiffWithDirectoryOffset(offset, little))]));
+
+        Assert.Equal(ImageKind.Png, result.Kind);
+        Assert.Equal(["IHDR", "IDAT", "IEND"], TestImages.PngChunkTypes(result.Bytes));
+    }
+
+    [Fact]
+    public void A_valid_orientation_next_to_the_boundary_is_still_read()
+    {
+        // ExifTiff düzeni: başlık 8 bayt, dizin 8'de (etiket sayısı 2 bayt), ardından 12 baytlık girdiler: ImageDescription 10-21,
+        // Orientation 22-33 (değer 30-31), GPS göstergesi 34-45; sonra 4 bayt "sonraki dizin" ve metin.
+        var tiff = TestImages.ExifTiff(6, "x");
+        Assert.Equal(6, ImageSanitizer.ReadOrientation(tiff));
+
+        // Sınır: yön girdisi (22-33) kesilen verinin son baytında bitiyorsa okunur; bir bayt eksikse (girdi sığmıyor) yok sayılır.
+        // 33 baytta sınır denetimi olmasaydı değer baytları (30-31) yine okunurdu ve 6 dönerdi; yani bu satır sınırın kendisini sınar.
+        Assert.Equal(6, ImageSanitizer.ReadOrientation(tiff[..34]));
+        Assert.Equal(1, ImageSanitizer.ReadOrientation(tiff[..33]));
+        Assert.Equal(1, ImageSanitizer.ReadOrientation(tiff[..31]));   // değer baytları da kesik: denetimsiz okuma burada sınır dışına taşardı
+
+        var truncated = tiff[..(8 + 2 + 12)];   // ilk etiket tam, geri kalanı kesik: yön etiketi ikincidir
+        Assert.Equal(1, ImageSanitizer.ReadOrientation(truncated));
+        Assert.Equal(1, ImageSanitizer.ReadOrientation(tiff[..9]));
+        Assert.Equal(1, ImageSanitizer.ReadOrientation([]));
+    }
+
     // ---- Tür tanıma ----
 
     [Fact]

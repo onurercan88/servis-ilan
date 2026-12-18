@@ -63,7 +63,8 @@ abstract class ModerationRepository {
 
   /// Telefon rakamları ya da ad (firma adı dahil) parçasıyla kullanıcı arar;
   /// boş sorguda boş liste döner. Yönetici hesaplar `staffRole` ile görünür.
-  /// Yalnızca yönetici.
+  /// Telefon yalnızca tam (10 haneli) numara sorgusunda açık döner; ad ya da
+  /// numara parçası aramasında maskelidir ("5** *** ** 67"). Yalnızca yönetici.
   Future<List<Account>> searchUsers(String query);
 
   /// Moderatör yetkisi verir ya da alır ve kullanıcıya bildirim gönderir.

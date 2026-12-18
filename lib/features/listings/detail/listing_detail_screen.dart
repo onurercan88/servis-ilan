@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/in_flight.dart';
 import '../../../models/models.dart';
 import '../../../providers/block_providers.dart';
 import '../../../providers/core_providers.dart';
@@ -34,6 +35,16 @@ class ListingDetailScreen extends ConsumerStatefulWidget {
 class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
   /// Yalnızca kullanıcı istediğinde alınır.
   ContactInfo? _contact;
+
+  /// Çift dokunuşa karşı: iletişim eylemleri ('contact') ve ilan sahibine ya
+  /// da ilana yönelik yönetim eylemleri ('owner') kendi aralarında tek tek
+  /// çalışır.
+  final _flight = InFlight();
+
+  /// Ara, WhatsApp ve "Numarayı göster" her dokunuşta ayrı bir iletişim açma
+  /// isteğidir (kotadan düşer); biri sürerken diğer dokunuşlar yok sayılır.
+  Future<void> _contactAction(Future<void> Function() action) =>
+      _flight.run(action, key: 'contact');
 
   Future<ContactInfo?> _reveal() async {
     if (!ref.read(sessionProvider).isSignedIn) {
@@ -132,7 +143,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     }
   }
 
-  Future<void> _block(Listing listing) async {
+  Future<void> _block(Listing listing) => _flight.run(() async {
     if (!ref.read(sessionProvider).isSignedIn) {
       await showLoginSheet(context, 'Engellemek için giriş yapın.');
       return;
@@ -152,14 +163,17 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
       () => ref.read(blockActionsProvider).block(listing.ownerId),
       'Engellendi.',
     );
-  }
+  }, key: 'owner');
 
-  Future<void> _unblock(Listing listing) => _run(
-    () => ref.read(blockActionsProvider).unblock(listing.ownerId),
-    'Engel kaldırıldı.',
+  Future<void> _unblock(Listing listing) => _flight.run(
+    () => _run(
+      () => ref.read(blockActionsProvider).unblock(listing.ownerId),
+      'Engel kaldırıldı.',
+    ),
+    key: 'owner',
   );
 
-  Future<void> _remove(Listing listing) async {
+  Future<void> _remove(Listing listing) => _flight.run(() async {
     final result = await showRemoveSheet(context, listing);
     if (result == null || !mounted) return;
     if (result == true) {
@@ -169,29 +183,30 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     // Başkası ilgilenmiş ya da ilan değişmiş: güncel hali getirilir.
     showMessage(context, errorMessage(result));
     ref.invalidate(listingProvider(widget.listingId));
-  }
+  }, key: 'owner');
 
   /// Yönetici: ilan sahibinin hesabını engeller ya da engeli kaldırır.
-  Future<void> _setAccountBlocked(Listing listing, bool blocked) async {
-    final approved = await confirm(
-      context,
-      title: blocked ? 'Hesabı engelle' : 'Hesap engelini kaldır',
-      message: blocked
-          ? '“${listing.ownerName}” hesabının oturumu kapanır, ilanları '
-                'görünmez olur ve varsa moderatör yetkisi alınır.'
-          : '“${listing.ownerName}” yeniden giriş yapabilir ve ilanları '
-                'görünür olur.',
-      confirmLabel: blocked ? 'Engelle' : 'Engeli kaldır',
-      destructive: blocked,
-    );
-    if (!approved || !mounted) return;
-    await _run(
-      () => ref
-          .read(moderationActionsProvider)
-          .setBlocked(listing.ownerId, blocked: blocked),
-      blocked ? 'Hesap engellendi.' : 'Hesap engeli kaldırıldı.',
-    );
-  }
+  Future<void> _setAccountBlocked(Listing listing, bool blocked) =>
+      _flight.run(() async {
+        final approved = await confirm(
+          context,
+          title: blocked ? 'Hesabı engelle' : 'Hesap engelini kaldır',
+          message: blocked
+              ? '“${listing.ownerName}” hesabının oturumu kapanır, ilanları '
+                    'görünmez olur ve varsa moderatör yetkisi alınır.'
+              : '“${listing.ownerName}” yeniden giriş yapabilir ve ilanları '
+                    'görünür olur.',
+          confirmLabel: blocked ? 'Engelle' : 'Engeli kaldır',
+          destructive: blocked,
+        );
+        if (!approved || !mounted) return;
+        await _run(
+          () => ref
+              .read(moderationActionsProvider)
+              .setBlocked(listing.ownerId, blocked: blocked),
+          blocked ? 'Hesap engellendi.' : 'Hesap engeli kaldırıldı.',
+        );
+      }, key: 'owner');
 
   Widget _ownerCard(Listing listing) {
     final companyId = listing.companyId;
@@ -234,7 +249,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
     );
     final button = phone == null && preference.allowCall && active
         ? TextButton(
-            onPressed: _revealForCall,
+            onPressed: () => _contactAction(_revealForCall),
             child: const Text('Numarayı göster'),
           )
         : null;
@@ -265,7 +280,9 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
         children: [
           Expanded(
             child: FilledButton.icon(
-              onPressed: active && preference.allowCall ? _call : null,
+              onPressed: active && preference.allowCall
+                  ? () => _contactAction(_call)
+                  : null,
               icon: const Icon(Icons.call),
               label: const ButtonLabel('Ara'),
             ),
@@ -278,7 +295,7 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                 foregroundColor: AppColors.onWhatsApp,
               ),
               onPressed: active && preference.allowWhatsApp
-                  ? () => _whatsApp(listing)
+                  ? () => _contactAction(() => _whatsApp(listing))
                   : null,
               icon: const Icon(Icons.chat_bubble_outline),
               label: const ButtonLabel('WhatsApp'),
@@ -486,12 +503,15 @@ class _ListingDetailScreenState extends ConsumerState<ListingDetailScreen> {
                   if (!iBlocked) _phoneCard(item, active),
                   const SizedBox(height: AppSpacing.sm),
                   TextButton.icon(
-                    onPressed: () => account == null
-                        ? showLoginSheet(
-                            context,
-                            'Şikâyet göndermek için giriş yapın.',
-                          )
-                        : showReportSheet(context, item.id),
+                    onPressed: () => _flight.run(
+                      () => account == null
+                          ? showLoginSheet(
+                              context,
+                              'Şikâyet göndermek için giriş yapın.',
+                            )
+                          : showReportSheet(context, item.id),
+                      key: 'report-sheet',
+                    ),
                     icon: const Icon(Icons.flag_outlined),
                     label: const Text('Şikâyet Et'),
                   ),

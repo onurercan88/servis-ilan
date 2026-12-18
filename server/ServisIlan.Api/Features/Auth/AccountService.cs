@@ -34,6 +34,13 @@ public sealed class AccountService(
     {
         var userId = current.RequiredUserId;
         var now = clock.GetUtcNow();
+
+        // İşlem ve kilit EN BAŞTA: hesap silme de aynı ilk kilidi (listing.write) alır (bkz. UserWriteLocks). Böylece güncelleme ya silmeden
+        // önce biter ya da silinmiş hesabı görüp 401 alır; silinmiş hesaba ad/il/ilçe yeniden yazılmaz. Aynı kilit ilan oluşturmayı da sıralar
+        // (yeni ilan sahibin güncel adıyla yazılır) ve ilanları yenileyen satır kilitlerinin silmeyle ters sırada alınmasını (40P01) önler.
+        // Kullanıcı kilidin İÇİNDE okunur; kilit tek başına yeter, hesabın etkin olduğu aşağıdaki okumayla zaten doğrulanır.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await UserWriteLocks.AcquireAsync(db, UserWriteLocks.Listing(userId), cancellationToken);
         var user = await db.Users.WithProfile()
             .FirstOrDefaultAsync(u => u.Id == userId && u.Status == UserStatus.Active, cancellationToken)
             ?? throw ApiException.Unauthorized();
@@ -94,16 +101,38 @@ public sealed class AccountService(
             ApplyHostess(user, hostess);
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         // İlanlardaki herkese açık ad ve görsel, AYNI işlemde güncel tutulur (README sunucu kuralı).
-        if (ownerBefore != OwnerFacts(user))
+        var ownerAfter = OwnerFacts(user);
+        if (ownerBefore != ownerAfter)
         {
             await ListingOwnerSync.RefreshAsync(db, userId, cancellationToken);
+
+            // Onaylı ilan moderatörden geçtiği adla/görselle yayınlanmıştı; değişiklik onaysız yansıdığı için iz bırakılır
+            // (kimlik ve alan adı; ad, firma adı ya da dosya adresi yazılmaz). Yeniden moderasyon ürün kararıdır, burada yok.
+            var approved = await db.Listings.AsNoTracking()
+                .CountAsync(l => l.OwnerId == userId && l.Moderation == ModerationStatus.Approved, cancellationToken);
+            if (approved > 0)
+            {
+                var fields = new List<string>(2);
+                if (ownerBefore.Name != ownerAfter.Name)
+                {
+                    fields.Add(isCompany ? "companyName" : "fullName");
+                }
+
+                if (ownerBefore.Image != ownerAfter.Image)
+                {
+                    fields.Add(isCompany ? "logo" : "photo");
+                }
+
+                db.Audit(clock, userId, "user.public_identity_changed", "user", userId, new { fields, approvedListings = approved });
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
 
         await transaction.CommitAsync(cancellationToken);
+        await transaction.DisposeAsync();
 
         // Değiştirilen/kaldırılan eski görsel başka yerde kullanılmıyorsa diskten silinir (kayıttan SONRA).
         if (oldImage != newImage)
@@ -118,18 +147,34 @@ public sealed class AccountService(
     /// KVKK: hesabı siler. İlanlar, favoriler, bildirimler, oturum anahtarları, yüklenen dosyalar (diskten de) ve profil
     /// satırları silinir; kullanıcı satırı kimliksizleştirilir (telefon boşalır, kişisel alanlar silinir, durum "deleted").
     /// Aynı numara yeniden üye olabilir. Denetim kaydı kişisel veri içermez (yalnızca kimlik ve eylem).
+    /// Silme, yazan kodla AYNI kullanıcı kilitlerini işlemin en başında alır: eşzamanlı bir yazma ya silmeden önce biter ya da silmeden
+    /// sonra hesabı silinmiş bulur; silinmiş hesaba yetim satır yazılamaz.
+    /// Silmeyle SIRALANAN (kilitli) yollar, kullanıcının kendi hesabı için: ilan oluşturma/düzenleme/yenileme, favori, kayıtlı arama, engelleme
+    /// (engelleyenin kilidiyle), profil güncelleme (<c>listing.write</c>) ve şikâyet gönderme (<c>listing.write</c>, sonra çift kilidi).
+    /// KİLİTSİZ yollar: giriş (son giriş zamanı, anahtar), dosya yükleme, başka kullanıcıya yazılan bildirim ve silinen hesabı HEDEF alan
+    /// engelleme (karşılıklı engellemede kilit döngüsü olmasın diye hedef için kilit alınmaz).
+    /// Kilitsiz yollardan sızan artıkları <c>DataRetentionJob</c> süpürür: ilan, favori, kayıtlı arama, engel, bildirim, dosya, silinmiş hesabı
+    /// gösteren şikâyetçi kimliği ve silinmiş hesabın kullanıcı satırında yeniden dolan kişisel alanlar.
+    /// Çift silme isteğinin ikincisi kilidi bekler, hesabı silinmiş bulur ve 401 alır (ikinci denetim kaydı yazılmaz).
     /// </summary>
     public async Task DeleteAsync(CancellationToken cancellationToken)
     {
         var userId = current.RequiredUserId;
         var now = clock.GetUtcNow();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Kilit sırası sabittir ve başka hiçbir kilit/satır kilidinden ÖNCE alınır (bkz. UserWriteLocks): kilitler arasında döngü olmaz.
+        foreach (var key in UserWriteLocks.DeleteOrder(userId))
+        {
+            await UserWriteLocks.AcquireAsync(db, key, cancellationToken);
+        }
+
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.Status == UserStatus.Active, cancellationToken)
             ?? throw ApiException.Unauthorized();
         var phone = user.Phone;
 
         var fileNames = await db.UploadedFiles.Where(f => f.OwnerId == userId).Select(f => f.FileName).ToListAsync(cancellationToken);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Listings.Where(l => l.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Favorites.Where(f => f.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         // Hesap satırı silinmez (kimliksizleşir): engel kayıtları iki yönde de burada silinir.

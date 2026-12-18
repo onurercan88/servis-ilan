@@ -175,6 +175,117 @@ public class AuthenticationTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(before.ExpiresAt, after.ExpiresAt);
     }
 
+    // ---- Mutlak ömür (Auth:TokenMaxAgeDays = 365, oluşturulma tarihinden) ----
+
+    [Fact]
+    public async Task A_token_past_the_absolute_max_age_is_rejected_even_though_it_is_still_in_use_and_not_expired()
+    {
+        var (userId, _) = await factory.SeedUserAsync();
+        // 366 günlük anahtar dün kullanıldı ve kayan süresi gelecekte: yine de mutlak ömrü doldu.
+        var old = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(60), lastUsedAgo: TimeSpan.FromDays(1), createdAgo: TimeSpan.FromDays(366));
+        var young = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(60), lastUsedAgo: TimeSpan.FromDays(1), createdAgo: TimeSpan.FromDays(364));
+
+        using var rejected = await Client(old).GetAsync("/probe/secured");
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+        Assert.Contains("giriş yapın", (await rejected.ReadErrorAsync()).Message);
+        Assert.Equal(HttpStatusCode.OK, (await Client(young).GetAsync("/probe/secured")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_absolute_cap_is_exact_the_token_is_valid_just_before_and_invalid_at_the_cap()
+    {
+        var (userId, _) = await factory.SeedUserAsync();
+        var justBefore = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(60), createdAgo: TimeSpan.FromDays(365) - TimeSpan.FromSeconds(1));
+        var atCap = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(60), createdAgo: TimeSpan.FromDays(365));
+
+        Assert.Equal(HttpStatusCode.OK, (await Client(justBefore).GetAsync("/probe/secured")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client(atCap).GetAsync("/probe/secured")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sliding_extension_is_clamped_to_the_absolute_cap()
+    {
+        var (userId, _) = await factory.SeedUserAsync();
+        // 300 günlük anahtar: kayan 90 gün 390. güne taşardı; mutlak sınır 365. gündür (şimdi + 65 gün).
+        var token = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(10), lastUsedAgo: TimeSpan.FromDays(2), createdAgo: TimeSpan.FromDays(300));
+
+        Assert.Equal(HttpStatusCode.OK, (await Client(token).GetAsync("/probe/secured")).StatusCode);
+
+        var row = await factory.WithDbAsync(db => db.AuthTokens.AsNoTracking()
+            .Where(t => t.TokenHash == ServisIlan.Api.Infrastructure.Auth.TokenCodec.Hash(token)).SingleAsync());
+        Assert.Equal(factory.Clock.GetUtcNow(), row.LastUsedAt);
+        Assert.Equal(row.CreatedAt + TimeSpan.FromDays(365), row.ExpiresAt);
+        Assert.Equal(factory.Clock.GetUtcNow() + TimeSpan.FromDays(65), row.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Sliding_extension_far_from_the_cap_is_still_the_full_90_days()
+    {
+        var (userId, _) = await factory.SeedUserAsync();
+        var token = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(10), lastUsedAgo: TimeSpan.FromDays(2), createdAgo: TimeSpan.FromDays(100));
+
+        await Client(token).GetAsync("/probe/secured");
+
+        var row = await factory.WithDbAsync(db => db.AuthTokens.AsNoTracking()
+            .Where(t => t.TokenHash == ServisIlan.Api.Infrastructure.Auth.TokenCodec.Hash(token)).SingleAsync());
+        Assert.Equal(factory.Clock.GetUtcNow() + TimeSpan.FromDays(90), row.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task A_token_that_is_used_regularly_still_dies_at_the_absolute_cap()
+    {
+        var (userId, _) = await factory.SeedUserAsync();
+        var regular = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(90), createdAgo: TimeSpan.Zero);
+        var elapsed = TimeSpan.Zero;
+        try
+        {
+            // Her 80 günde bir kullanılan anahtar kayan süreyle yaşar...
+            foreach (var step in new[] { 80, 80, 80, 80, 44 })
+            {
+                factory.Clock.Advance(TimeSpan.FromDays(step));
+                elapsed += TimeSpan.FromDays(step);
+                Assert.Equal(HttpStatusCode.OK, (await Client(regular).GetAsync("/probe/secured")).StatusCode);
+            }
+
+            // ... 364. günde hâlâ geçerli, ama kayan süre hiçbir zaman 365. günü aşmadı.
+            var row = await factory.WithDbAsync(db => db.AuthTokens.AsNoTracking()
+                .Where(t => t.TokenHash == ServisIlan.Api.Infrastructure.Auth.TokenCodec.Hash(regular)).SingleAsync());
+            Assert.Equal(row.CreatedAt + TimeSpan.FromDays(365), row.ExpiresAt);
+
+            factory.Clock.Advance(TimeSpan.FromDays(2));
+            elapsed += TimeSpan.FromDays(2);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client(regular).GetAsync("/probe/secured")).StatusCode);
+        }
+        finally
+        {
+            factory.Clock.Advance(-elapsed);
+        }
+    }
+
+    [Fact]
+    public async Task A_token_that_is_not_used_still_expires_after_90_days_while_a_used_one_lives_on()
+    {
+        var (userId, _) = await factory.SeedUserAsync();
+        var used = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(90), createdAgo: TimeSpan.Zero);
+        var unused = await factory.AddTokenAsync(userId, expiresIn: TimeSpan.FromDays(90), createdAgo: TimeSpan.Zero);
+        var elapsed = TimeSpan.Zero;
+        try
+        {
+            factory.Clock.Advance(TimeSpan.FromDays(89));
+            elapsed += TimeSpan.FromDays(89);
+            Assert.Equal(HttpStatusCode.OK, (await Client(used).GetAsync("/probe/secured")).StatusCode);
+
+            factory.Clock.Advance(TimeSpan.FromDays(2));
+            elapsed += TimeSpan.FromDays(2);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Client(unused).GetAsync("/probe/secured")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client(used).GetAsync("/probe/secured")).StatusCode);
+        }
+        finally
+        {
+            factory.Clock.Advance(-elapsed);
+        }
+    }
+
     [Fact]
     public async Task Token_is_stored_only_as_a_hash()
     {

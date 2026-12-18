@@ -37,6 +37,11 @@ public static partial class ListingValidator
         var title = CleanText(request.Title, "İlan başlığı", MaxTitleLength, required: true, multiline: false);
         var routeNote = CleanText(request.RouteNote, "Güzergâh notu", MaxRouteNoteLength, required: false, multiline: false);
         var description = CleanText(request.Description, "Açıklama", MaxDescriptionLength, required: false, multiline: true);
+        // Alanlar tek tek temiz olsa da numara aralarına bölünmüş olabilir ("0532 111" başlıkta, "22 33" güzergâh notunda).
+        if (PhoneTextGuard.ContainsPhoneAcross(title, routeNote, description))
+        {
+            throw ApiException.Validation("Başlık, güzergâh notu ve açıklama birlikte bir telefon numarası oluşturamaz. Numara yalnızca izninizle, iletişim düğmeleriyle paylaşılır.");
+        }
 
         var wantsRoute = type == ListingType.VehicleWanted;
         var (province, districts) = ValidateArea(request.Area, wantsRoute ? "Nereden" : "Çalışma bölgesi", requireDistricts: wantsRoute);
@@ -248,10 +253,12 @@ public static partial class ListingValidator
 
     /// <summary>
     /// Herkese açık metin: fazla boşluk tek boşluğa iner (çok satırlı alanda satır sonları korunur, en çok iki ardışık),
-    /// kontrol ve biçim karakterleri (sıfır genişlikli, yön değiştiren; telefonu gizlemekte kullanılır) reddedilir,
-    /// uzunluk sınırlanır ve telefon numarası içeremez (PhoneTextGuard).
+    /// kontrol ve biçim karakterleri (sıfır genişlikli, yön değiştiren; telefonu gizlemekte kullanılır) ve görünmez dolgu
+    /// harfleri (Hangul dolgu) reddedilir, uzunluk sınırlanır, telefon numarası (PhoneTextGuard) ve başka iletişim kanalı
+    /// (e-posta, @kullanıcı adı, bağlantı; ContactChannelGuard) içeremez. Yalnızca yetkiliye giden metinlerde (şikâyet notu)
+    /// bağlantıya izin verilir (<paramref name="allowContactChannels"/>); telefon her zaman yasaktır.
     /// </summary>
-    internal static string CleanText(string? value, string label, int maxLength, bool required, bool multiline)
+    internal static string CleanText(string? value, string label, int maxLength, bool required, bool multiline, bool allowContactChannels = false)
     {
         var text = (value ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
         foreach (var rune in text.EnumerateRunes())
@@ -263,7 +270,8 @@ public static partial class ListingValidator
             }
 
             if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.OtherNotAssigned
-                or UnicodeCategory.PrivateUse or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                or UnicodeCategory.PrivateUse or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                || PhoneTextGuard.IsInvisibleFiller(rune.Value))
             {
                 throw ApiException.Validation($"{label} geçersiz karakter içeriyor.");
             }
@@ -287,6 +295,11 @@ public static partial class ListingValidator
         if (PhoneTextGuard.ContainsPhone(text))
         {
             throw ApiException.Validation($"{label} alanına telefon numarası yazmayın. Numara yalnızca izninizle, iletişim düğmeleriyle paylaşılır.");
+        }
+
+        if (!allowContactChannels && ContactChannelGuard.ContainsChannel(text))
+        {
+            throw ApiException.Validation($"{label} alanına e-posta, kullanıcı adı (@) ya da bağlantı yazmayın. İletişim yalnızca uygulamadaki düğmelerle kurulur.");
         }
 
         return text;

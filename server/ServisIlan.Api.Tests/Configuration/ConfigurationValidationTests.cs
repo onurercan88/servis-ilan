@@ -18,6 +18,7 @@ public class ConfigurationValidationTests
         s["PublicBaseUrl"] = "https://api.example.test";
         s["Admin:Phones:0"] = "5000000000";
         s["Sms:Provider"] = "console";
+        s["RateLimit:Enabled"] = "true";   // ApiFactory varsayılanı kapalıdır; üretimde kapatılamaz
     }
 
     // WebApplicationFactory hatayı sarabilir; asıl doğrulama mesajı iç istisnalardadır.
@@ -95,9 +96,52 @@ public class ConfigurationValidationTests
             {
                 ValidProduction(s);
                 s["Auth:ReviewAccounts:0:Phone"] = "0500 000 00 00";
-                s["Auth:ReviewAccounts:0:Code"] = "424242";
+                s["Auth:ReviewAccounts:0:Code"] = "493817";
             },
             "ReviewAccounts");
+
+    [Theory]
+    [InlineData("Production", "000000")]
+    [InlineData("Production", "123456")]
+    [InlineData("Staging", "111111")]
+    public void Guessable_review_codes_stop_the_startup_outside_development_and_testing(string environment, string code) =>
+        AssertStartupFails(
+            environment,
+            s => { ValidProduction(s); s["Auth:ReviewAccounts:0:Phone"] = "5000000099"; s["Auth:ReviewAccounts:0:Code"] = code; },
+            "tahmin edilmesi kolay");
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Disabled_http_rate_limits_stop_the_startup_outside_development_and_testing(string environment) =>
+        AssertStartupFails(environment, s => { ValidProduction(s); s["RateLimit:Enabled"] = "false"; }, "RateLimit:Enabled");
+
+    [Fact]
+    public async Task Production_with_the_console_provider_and_no_review_account_logs_an_error_at_startup_but_still_starts()
+    {
+        // Kasıtlı kullanım (inceleme/prova, CI imaj denemesi) engellenmez; kimsenin giriş yapamayacağı açılışta Error ile görünür.
+        using var factory = new ConfiguredApiFactory("Production", ValidProduction);
+        Assert.Equal(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync("/api/yok")).StatusCode);
+        Assert.Contains(factory.Logs.Entries, l => l.Level == Microsoft.Extensions.Logging.LogLevel.Error && l.Message.Contains("KİMSE giriş yapamaz"));
+    }
+
+    [Fact]
+    public async Task Production_with_review_accounts_warns_about_them_at_every_startup_without_writing_the_phone_or_code()
+    {
+        using var factory = new ConfiguredApiFactory("Production", s =>
+        {
+            ValidProduction(s);
+            s["Auth:ReviewAccounts:0:Phone"] = "5000000099";
+            s["Auth:ReviewAccounts:0:Code"] = "493817";
+        });
+        Assert.Equal(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync("/api/yok")).StatusCode);
+
+        Assert.Contains(factory.Logs.Entries, l => l.Level == Microsoft.Extensions.Logging.LogLevel.Warning && l.Message.Contains("Auth:ReviewAccounts dolu (1 hesap)"));
+        Assert.DoesNotContain(factory.Logs.Entries, l => l.Level == Microsoft.Extensions.Logging.LogLevel.Error && l.Message.Contains("KİMSE giriş yapamaz"));
+        var all = string.Join('\n', factory.Logs.Entries.Select(l => l.Message));
+        Assert.DoesNotContain("5000000099", all);
+        Assert.DoesNotContain("493817", all);
+    }
 
     [Fact]
     public async Task Review_accounts_are_allowed_in_production_when_configured_explicitly()
@@ -106,13 +150,13 @@ public class ConfigurationValidationTests
         {
             ValidProduction(s);
             s["Auth:ReviewAccounts:0:Phone"] = "5000000099";
-            s["Auth:ReviewAccounts:0:Code"] = "424242";
+            s["Auth:ReviewAccounts:0:Code"] = "493817";
         });
         Assert.Equal(HttpStatusCode.NotFound, (await factory.CreateClient().GetAsync("/api/yok")).StatusCode);
     }
 
     [Theory]
-    [InlineData("12", "424242", "geçersiz bir telefon")]
+    [InlineData("12", "493817", "geçersiz bir telefon")]
     [InlineData("5000000099", "12", "6 haneli")]
     public void Review_account_entries_are_validated(string phone, string code, string message) =>
         AssertStartupFails(

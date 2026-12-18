@@ -3,13 +3,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Http.Timeouts;
+using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ServisIlan.Api.Data;
 using ServisIlan.Api.Infrastructure.Abuse;
 using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.Errors;
+using ServisIlan.Api.Infrastructure.Http;
 using ServisIlan.Api.Infrastructure.Json;
 using ServisIlan.Api.Infrastructure.Maintenance;
 using ServisIlan.Api.Infrastructure.Options;
@@ -70,6 +73,7 @@ public static class ServiceCollectionExtensions
         Add<ProxyOptions, ProxyOptionsValidator>(services, config.GetSection(ProxyOptions.Section));
         Add<RateLimitOptions, RateLimitOptionsValidator>(services, config.GetSection(RateLimitOptions.Section));
         Add<AbuseOptions, AbuseOptionsValidator>(services, config.GetSection(AbuseOptions.Section));
+        Add<RetentionOptions, RetentionOptionsValidator>(services, config.GetSection(RetentionOptions.Section));
         services.AddOptions<MaintenanceOptions>().Bind(config.GetSection(MaintenanceOptions.Section));
         services.AddOptions<CorsSettings>().Bind(config.GetSection(CorsSettings.Section));
     }
@@ -90,13 +94,28 @@ public static class ServiceCollectionExtensions
     {
         services.AddDbContextFactory<AppDbContext>((provider, options) =>
         {
-            var connection = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString;
+            var connection = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.BuildConnectionString();
             var timeout = provider.GetRequiredService<IOptions<AbuseOptions>>().Value.Http.DbCommandTimeoutSeconds;
             options.UseNpgsql(connection, npgsql => npgsql.CommandTimeout(timeout));
+
+            // Hata istek başına TEK kayıtla yazılır (ExceptionHandlingMiddleware, yığınlı). EF Core aynı istisna için ayrıca
+            // üç kayıt daha yazardı (komut, sorgu/kayıt, bağlantı); bunlar Debug'a iner, Debug açılırsa yine görünür.
+            options.ConfigureWarnings(warnings => warnings.Log(
+                (RelationalEventId.CommandError, LogLevel.Debug),
+                (RelationalEventId.ConnectionError, LogLevel.Debug),
+                (RelationalEventId.TransactionError, LogLevel.Debug),
+                (CoreEventId.QueryIterationFailed, LogLevel.Debug),
+                (CoreEventId.SaveChangesFailed, LogLevel.Debug)));
         });
 
         // İstek başına bir bağlam; fabrikadan üretilir, kapsam kapanınca atılır.
         services.AddScoped(provider => provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());
+
+        // /healthz sonucu 5 sn önbelleklenir ve eşzamanlı çağrılar tek yoklamada birleşir (her istekte bağlantı açılmaz).
+        services.AddSingleton(provider => new DatabaseHealth(
+            DatabaseHealth.ProbeOf(provider.GetRequiredService<IDbContextFactory<AppDbContext>>()),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<DatabaseHealth>>()));
     }
 
     private static void AddAuth(IServiceCollection services)
@@ -132,6 +151,13 @@ public static class ServiceCollectionExtensions
                 // Boş gövdeli 4xx'lerde çerçevenin İngilizce ProblemDetails'i yerine UseStatusCodePages devreye girer.
                 options.SuppressMapClientErrors = true;
             });
+
+        // JSON gövdesi yalnızca UTF-8 okunur; bozuk ya da başka kodlamalı Content-Type 500 değil 415 olur (Utf8JsonInputFormatter).
+        services.AddOptions<Microsoft.AspNetCore.Mvc.MvcOptions>().Configure<IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>, ILoggerFactory>((options, json, loggers) =>
+        {
+            var index = options.InputFormatters.ToList().FindIndex(formatter => formatter is SystemTextJsonInputFormatter);
+            options.InputFormatters[index] = new Utf8JsonInputFormatter(json.Value, loggers.CreateLogger<SystemTextJsonInputFormatter>());
+        });
 
         services.ConfigureHttpJsonOptions(options => JsonDefaults.Configure(options.SerializerOptions));
 

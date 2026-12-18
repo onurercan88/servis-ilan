@@ -134,7 +134,8 @@ public class StaffAdminTests(ModerationApiFactory factory) : IClassFixture<Moder
         Assert.Equal(["user", "company", "driver", "hostess"], companyAccount.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal("moderator", Prop(companyAccount.GetProperty("user"), "staffRole"));
         Assert.Equal("Gösterge Servis", Prop(companyAccount.GetProperty("company"), "name"));
-        Assert.Matches("^5[0-9]{9}$", Prop(companyAccount.GetProperty("user"), "phone"));
+        // Ad aramasında telefon maskelidir (tam numara yalnızca 10 haneli numara aramasında açılır).
+        Assert.Matches(@"^5\*\* \*\*\* \*\* [0-9]{2}$", Prop(companyAccount.GetProperty("user"), "phone"));
         Assert.Equal("admin", Prop(byId[otherAdmin].GetProperty("user"), "staffRole"));
     }
 
@@ -202,6 +203,105 @@ public class StaffAdminTests(ModerationApiFactory factory) : IClassFixture<Moder
         await tooLong.AssertErrorAsync(HttpStatusCode.BadRequest, ErrorCodes.ValidationError);
         using var longest = await admin.Client.GetAsync("/api/admin/users?query=" + new string('a', 100));
         Assert.Equal(HttpStatusCode.OK, longest.StatusCode);
+    }
+
+    // ---- Arama: telefon maskesi ve denetim kaydı ------------------------------------------------------------------------
+
+    private static async Task<Dictionary<Guid, string>> SearchPhonesAsync(HttpClient admin, string query)
+    {
+        using var response = await admin.GetAsync($"/api/admin/users?query={Uri.EscapeDataString(query)}");
+        var body = await response.OkAsync();
+        return body.EnumerateArray().ToDictionary(a => Guid.Parse(Prop(a.GetProperty("user"), "id")), a => Prop(a.GetProperty("user"), "phone"));
+    }
+
+    private Task<List<AuditLog>> SearchAuditsOfAsync(Guid adminId) =>
+        factory.WithDbAsync(db => db.AuditLogs.AsNoTracking()
+            .Where(a => a.ActorId == adminId && a.Action == "admin.user_search").OrderBy(a => a.At).ThenBy(a => a.Id).ToListAsync());
+
+    [Fact]
+    public async Task Search_by_name_or_by_a_phone_fragment_returns_masked_phones()
+    {
+        var admin = await factory.AdminAsync();
+        var target = await SeedAsync("Maskeli Hedef", phone: "5321110067");
+
+        foreach (var query in new[] { "maskeli hedef", "MASKELİ", "532111", "0532 111", "1110067", "321110067" })
+        {
+            var phones = await SearchPhonesAsync(admin.Client, query);
+            Assert.Equal("5** *** ** 67", phones[target]);
+        }
+    }
+
+    [Theory]
+    [InlineData("5324440001", "5324440001")]
+    [InlineData("5324440002", "05324440002")]
+    [InlineData("5324440003", "0 532 444 00 03")]
+    [InlineData("5324440004", "+90 532 444 00 04")]
+    [InlineData("5324440005", "905324440005")]
+    [InlineData("5324440006", "0090 532 444 00 06")]
+    public async Task Search_returns_the_phone_unmasked_only_when_the_query_is_one_full_ten_digit_number(string phone, string query)
+    {
+        var admin = await factory.AdminAsync();
+        var target = await SeedAsync("Tam Numara Hedefi", phone: phone);
+
+        var phones = await SearchPhonesAsync(admin.Client, query);
+
+        Assert.Equal(phone, phones[target]);
+    }
+
+    [Fact]
+    public async Task A_nine_digit_phone_query_that_matches_the_number_is_still_masked()
+    {
+        var admin = await factory.AdminAsync();
+        var target = await SeedAsync("Dokuz Haneli Parça", phone: "5322220098");
+
+        var phones = await SearchPhonesAsync(admin.Client, "532222009");
+
+        Assert.Equal("5** *** ** 98", phones[target]);
+    }
+
+    [Fact]
+    public async Task Every_real_search_is_audited_with_length_and_count_but_never_the_query_text()
+    {
+        var admin = await factory.AdminAsync();
+        var target = await SeedAsync("Denetimli Kişi", phone: "5323330044");
+
+        await SearchIdsAsync(admin.Client, "Denetimli Kişi");
+        await SearchIdsAsync(admin.Client, "5323330044");
+        await SearchIdsAsync(admin.Client, "bu isimde kimse yok");
+
+        var audits = await SearchAuditsOfAsync(admin.UserId);
+        Assert.Equal(3, audits.Count);
+        Assert.All(audits, a =>
+        {
+            Assert.Equal("user", a.TargetType);
+            Assert.Null(a.TargetId);
+            Assert.Equal(admin.UserId, a.ActorId);
+            Assert.Equal(factory.Clock.GetUtcNow(), a.At);
+        });
+
+        var details = audits.Select(a => JsonDocument.Parse(a.Detail!).RootElement).ToList();
+        Assert.Equal([14, 10, 19], details.Select(d => d.GetProperty("queryLength").GetInt32()).ToArray());
+        Assert.Equal([1, 1, 0], details.Select(d => d.GetProperty("resultCount").GetInt32()).ToArray());
+        // Yalnızca bu iki alan vardır; sorgu metni, aranan kişinin adı ve telefonu hiçbir biçimde yazılmaz.
+        Assert.All(details, d => Assert.Equal(["queryLength", "resultCount"], d.EnumerateObject().Select(p => p.Name).ToArray()));
+        var all = string.Join('|', audits.Select(a => a.Detail));
+        Assert.DoesNotContain("Denetimli", all, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("5323330044", all);
+        Assert.DoesNotContain("yok", all, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Empty_symbol_only_and_too_long_queries_leave_no_search_audit()
+    {
+        var admin = await factory.AdminAsync();
+
+        await SearchIdsAsync(admin.Client, "");
+        await SearchIdsAsync(admin.Client, "%");
+        await SearchIdsAsync(admin.Client, "--");
+        using var tooLong = await admin.Client.GetAsync("/api/admin/users?query=" + new string('a', 101));
+        await tooLong.AssertErrorAsync(HttpStatusCode.BadRequest, ErrorCodes.ValidationError);
+
+        Assert.Empty(await SearchAuditsOfAsync(admin.UserId));
     }
 
     // ---- Moderatör yetkisi ---------------------------------------------------------------------------------------------
@@ -283,6 +383,41 @@ public class StaffAdminTests(ModerationApiFactory factory) : IClassFixture<Moder
         Assert.Equal("none", Prop(await revokedAgain.OkAsync(), "staffRole"));
         Assert.Equal(2, (await factory.NotificationsOfAsync(target.UserId)).Count);
         Assert.Equal(2, (await factory.AuditOfAsync(target.UserId)).Count);
+    }
+
+    [Fact]
+    public async Task The_no_change_answers_of_the_moderator_and_blocked_endpoints_mask_the_phone_and_leave_no_audit_or_notification()
+    {
+        var admin = await factory.AdminAsync();
+        var plain = await SeedAsync("Düz Kullanıcı", phone: "5324440067");
+        var moderator = await SeedAsync("Zaten Moderatör", phone: "5324440068", staff: StaffRole.Moderator);
+        var blockedUser = await SeedAsync("Zaten Engelli", phone: "5324440069", status: UserStatus.Blocked);
+
+        // Değişiklik yok: denetim kaydı ve bildirim yok, bu yüzden bu yanıtlar telefon okumanın denetimsiz yolu OLMAMALI (arama maskesini boşa çıkarırdı).
+        async Task<JsonElement> NoChangeAsync(string url, Guid id, bool enabled)
+        {
+            using var response = await admin.Client.PutJsonAsync($"/api/admin/users/{id}/{url}", new { enabled });
+            return await response.OkAsync();
+        }
+
+        var cases = new (JsonElement Answer, string Masked, string Raw)[]
+        {
+            (await NoChangeAsync("moderator", plain, false), "5** *** ** 67", "5324440067"),
+            (await NoChangeAsync("blocked", plain, false), "5** *** ** 67", "5324440067"),
+            (await NoChangeAsync("moderator", moderator, true), "5** *** ** 68", "5324440068"),
+            (await NoChangeAsync("blocked", blockedUser, true), "5** *** ** 69", "5324440069"),
+        };
+        foreach (var (answer, masked, raw) in cases)
+        {
+            Assert.Equal(masked, Prop(answer, "phone"));
+            Assert.DoesNotContain(raw, answer.GetRawText());
+        }
+
+        foreach (var id in new[] { plain, moderator, blockedUser })
+        {
+            Assert.Empty(await factory.AuditOfAsync(id));
+            Assert.Empty(await factory.NotificationsOfAsync(id));
+        }
     }
 
     [Fact]

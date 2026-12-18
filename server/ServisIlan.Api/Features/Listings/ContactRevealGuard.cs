@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using ServisIlan.Api.Data;
 using ServisIlan.Api.Infrastructure.Abuse;
 using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.Errors;
@@ -17,8 +18,12 @@ namespace ServisIlan.Api.Features.Listings;
 /// numaraya baktığının günlüğü tutulmaz) ve yalnızca sınırlardan geçildikten sonra konur; reddedilen istek işaret bırakıp
 /// sonraki denemenin sınırı atlamasına yol açmaz. Sayaçlar PostgreSQL'dedir (yeniden başlatmada sıfırlanmaz, çok örnekte paylaşılır).
 /// Eşzamanlı iki istek aynı sınıra aynı anda yaklaşırsa tüketme aşamasında atomik sayaç fazlasını reddeder (sınır aşılmaz).
+///
+/// Çağıran bir işlem açmışsa tüm sayaç işlemleri o işlemin bağlamında (isteğin kendi AppDbContext'i), yani AYNI bağlantıda çalışır: işlem
+/// bağlantıyı tutarken havuzdan ikinci bağlantı istenirse, havuz dolunca istekler birbirini beklerdi.
 /// </summary>
 public sealed class ContactRevealGuard(
+    AppDbContext db,
     IQuotaCounter quota,
     IClientNetwork network,
     SecretHasher hasher,
@@ -38,7 +43,7 @@ public sealed class ContactRevealGuard(
     public async Task<bool> TryRevealAsync(Guid userId, Guid listingId, CancellationToken cancellationToken)
     {
         var pair = hasher.HashFor("contact-seen", $"{userId:N}:{listingId:N}");
-        if (await quota.PeekAsync("contact.seen", pair, Day, cancellationToken) > 0)
+        if (await quota.PeekAsync(db, "contact.seen", pair, Day, cancellationToken) > 0)
         {
             return false;
         }
@@ -50,7 +55,7 @@ public sealed class ContactRevealGuard(
         var blockingWait = TimeSpan.Zero;
         foreach (var rule in rules)
         {
-            if (await quota.PeekAsync(rule.Bucket, rule.Subject, rule.Window, cancellationToken) < rule.Limit)
+            if (await quota.PeekAsync(db, rule.Bucket, rule.Subject, rule.Window, cancellationToken) < rule.Limit)
             {
                 continue;
             }
@@ -71,14 +76,14 @@ public sealed class ContactRevealGuard(
         // 2. aşama: tüket. Sayaç atomiktir; eşzamanlı istek sınırı aşarsa burada reddedilir.
         foreach (var rule in rules)
         {
-            var result = await quota.TryConsumeAsync(rule.Bucket, rule.Subject, rule.Window, rule.Limit, cancellationToken);
+            var result = await quota.TryConsumeAsync(db, rule.Bucket, rule.Subject, rule.Window, rule.Limit, cancellationToken);
             if (!result.Allowed)
             {
                 throw ApiException.RateLimited(result.RetryAfter, rule.Message);
             }
         }
 
-        await quota.TryConsumeAsync("contact.seen", pair, Day, 1, cancellationToken);
+        await quota.TryConsumeAsync(db, "contact.seen", pair, Day, 1, cancellationToken);
         return true;
     }
 

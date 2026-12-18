@@ -49,7 +49,8 @@ public enum SmsKind { Otp }
 
 /// <summary>
 /// SMS gönderim sonucu: Queued (hak alındı, gönderim sürüyor), Sent, Failed (sağlayıcı hatası),
-/// Blocked (kötüye kullanım sınırına takıldı; SMS HİÇ gönderilmedi), Suppressed (sınırlardan geçti ama engelli hesap/numara
+/// Blocked (kötüye kullanım sınırına takıldı ya da gönderimden önceki adım (kod kaydı) başarısız oldu: SMS HİÇ gönderilmedi, hiçbir sayaca
+/// girmez), Suppressed (sınırlardan geçti ama engelli hesap/numara
 /// olduğu için SMS gönderilmedi: telefon ve ağ sayaçlarına girer ki yanıt diğer numaralardan ayırt edilemesin; genel
 /// harcama ve dönüşüm sayaçlarına GİRMEZ).
 /// </summary>

@@ -13,6 +13,11 @@ namespace ServisIlan.Api.Infrastructure.Errors;
 /// </summary>
 public static class ValidationResponses
 {
+    /// <summary>Gövde okunamadığında ya da çözülemediğinde dönen genel Türkçe mesajlar (ara katmanlar da kullanır).</summary>
+    public const string InvalidInput = "Gönderilen bilgiler geçersiz.";
+    public const string UnreadableBody = "İstek gövdesi okunamadı. Gönderilen bilgileri kontrol edin.";
+    public const string InvalidCharacters = "Gönderilen bilgilerde geçersiz karakter var.";
+
     public static IActionResult Create(ActionContext context)
     {
         var message = FirstMessage(context.ModelState);
@@ -32,7 +37,7 @@ public static class ValidationResponses
 
         if (chosen.Value is null)
         {
-            return "Gönderilen bilgiler geçersiz.";
+            return InvalidInput;
         }
 
         var error = chosen.Value.Errors[0];
@@ -44,7 +49,7 @@ public static class ValidationResponses
         {
             if (string.IsNullOrEmpty(field))
             {
-                return "İstek gövdesi okunamadı. Gönderilen bilgileri kontrol edin.";
+                return UnreadableBody;
             }
 
             // Özel dönüştürücülerimizin Türkçe ayrıntısı korunur; çerçevenin İngilizce metni atılır.
@@ -53,7 +58,7 @@ public static class ValidationResponses
 
         if (!usable)
         {
-            return string.IsNullOrEmpty(field) ? "Gönderilen bilgiler geçersiz." : $"'{field}' alanı geçersiz.";
+            return string.IsNullOrEmpty(field) ? InvalidInput : $"'{field}' alanı geçersiz.";
         }
 
         return text;

@@ -32,6 +32,7 @@ public static class JsonDefaults
         options.NumberHandling = JsonNumberHandling.Strict;
         // Türkçe karakterler ü diye kaçırılmasın; yanıtlar HTML içine gömülmez.
         options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+        options.Converters.Add(new NoNulStringConverter());
         options.Converters.Add(new StrictEnumConverterFactory());
         options.Converters.Add(new UtcDateTimeOffsetConverter());
         options.Converters.Add(new StrictDateOnlyConverter());

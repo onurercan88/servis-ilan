@@ -16,6 +16,7 @@ import 'package:servis_ilan/models/models.dart';
 import 'package:servis_ilan/providers/core_providers.dart';
 import 'package:servis_ilan/providers/listing_providers.dart';
 import 'package:servis_ilan/providers/repository_providers.dart';
+import 'package:servis_ilan/providers/search_provider.dart';
 import 'package:servis_ilan/providers/session_provider.dart';
 import 'package:servis_ilan/repositories/favorites_repository.dart';
 import 'package:servis_ilan/repositories/mock/mock_account_repositories.dart';
@@ -387,6 +388,7 @@ void main() {
 
     // Eski sonuçlar yeni aramaya ait değil.
     await tester.enterText(find.byType(TextField), 'minibüs');
+    await tester.pump(searchDebounce);
     await tester.pumpAndSettle();
     expect(find.byType(ListingCard), findsNothing);
     expect(find.text(_offline.message), findsOneWidget);

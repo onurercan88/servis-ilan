@@ -1,3 +1,4 @@
+using System.Text;
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using ServisIlan.Api.Data;
@@ -35,8 +36,11 @@ public sealed class ModerationService(
             l.OwnerId != reviewerId &&
             l.Owner!.Status == UserStatus.Active);
 
-    /// <summary>En eskiden yeniye (kararlı: aynı anda gelenlerde kimlik sırası). Sayfalama yok; üst sınır Abuse:Http:MaxListLimit (200).</summary>
-    public async Task<List<ListingResponse>> PendingAsync(string? status, CancellationToken cancellationToken)
+    /// <summary>
+    /// Varsayılan sıra en eskiden yeniye (kararlı: aynı anda gelenlerde kimlik sırası); <c>order=newest</c> tersine çevirir.
+    /// Sayfa başına en çok Abuse:Http:MaxListLimit (200) satır; <c>limit</c>/<c>offset</c> ile kuyruğun devamı okunur.
+    /// </summary>
+    public async Task<List<ListingResponse>> PendingAsync(string? status, int? limit, int? offset, string? order, CancellationToken cancellationToken)
     {
         var reviewerId = RequireStaff();
         if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, PendingStatus, StringComparison.Ordinal))
@@ -45,10 +49,12 @@ public sealed class ModerationService(
             throw ApiException.Validation("Yalnızca onay bekleyen ilanlar (status=pending) listelenebilir.");
         }
 
-        var rows = await Queue(reviewerId).AsNoTracking()
-            .OrderBy(l => l.SubmittedAt).ThenBy(l => l.Id)
-            .Take(paging.Clamp(int.MaxValue))
-            .ToListAsync(cancellationToken);
+        var page = QueuePage.From(paging, limit, offset, order);
+        var queue = Queue(reviewerId).AsNoTracking();
+        var ordered = page.Newest
+            ? queue.OrderByDescending(l => l.SubmittedAt).ThenByDescending(l => l.Id)
+            : queue.OrderBy(l => l.SubmittedAt).ThenBy(l => l.Id);
+        var rows = await ordered.Skip(page.Skip).Take(page.Take).ToListAsync(cancellationToken);
         return ListingMapper.ToResponses(rows, _ => true);
     }
 
@@ -174,10 +180,13 @@ public sealed class ModerationService(
         return current.RequiredUserId;
     }
 
-    /// <summary>Red sebebi: kırp, 5-300 karakter, telefon numarası yok (README "Onay akışı"; istemci validateRejectionReason).</summary>
+    /// <summary>
+    /// Red sebebi: kırp, 5-300 karakter, telefon numarası yok (README "Onay akışı"; istemci validateRejectionReason).
+    /// Uzunluk NFC normalleştirmeden SONRA ölçülür (sütun 300): normalleşince uzayan metin sütunu aşmasın.
+    /// </summary>
     internal static string CleanReason(string? value)
     {
-        var reason = (value ?? string.Empty).Trim();
+        var reason = (value ?? string.Empty).Trim().Normalize(NormalizationForm.FormC);
         if (reason.Length < ListingRules.RejectionReasonMinLength)
         {
             throw ApiException.BadRequest(ErrorCodes.InvalidReason, $"Sebep en az {ListingRules.RejectionReasonMinLength} karakter olmalı.");

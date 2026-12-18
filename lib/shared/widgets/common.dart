@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,8 +70,85 @@ class AsyncView<T> extends StatefulWidget {
 }
 
 class _AsyncViewState<T> extends State<AsyncView<T>> {
+  /// "Tekrar dene"den sonra düğmenin kapalı kaldığı en kısa süre. Hata hemen
+  /// dönse bile ardışık dokunuşlar sunucuya anında istek yağdırmaz.
+  static const _retryWait = Duration(seconds: 2);
+
+  /// Sunucu bekleme süresi bildirdiyse (429) düğme o kadar kapalı kalır.
+  static const _retryWaitMax = Duration(seconds: 60);
+
   /// Son başarılı verinin [AsyncView.dataKey] değeri.
   Object? _loadedKey;
+
+  /// Doluyken "Tekrar dene" kapalıdır.
+  Timer? _retryCooldown;
+
+  /// [_retryCooldown] sunucunun bildirdiği süreyle mi kuruldu? Öyleyse kapalı
+  /// düğmenin nedeni ekranda yazılır.
+  bool _serverAsked = false;
+
+  /// Sunucunun bekleme süresini bildirdiği hata değeri. Süre, hata ilk
+  /// görüldüğünde (değer değişince) bir kez başlar; yeniden çizimler süreyi
+  /// uzatmaz.
+  AsyncValue<T>? _waitedFor;
+
+  @override
+  void didUpdateWidget(AsyncView<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Bekleme eski girdinin isteğine aitti; yeni girdinin hatası kendi süresini
+    // getirir ya da hiç beklemez.
+    if (widget.dataKey != oldWidget.dataKey) _stopCooldown();
+  }
+
+  @override
+  void dispose() {
+    _retryCooldown?.cancel();
+    super.dispose();
+  }
+
+  void _startCooldown(Duration wait, {required bool serverAsked}) {
+    _retryCooldown?.cancel();
+    _serverAsked = serverAsked;
+    _retryCooldown = Timer(wait, () {
+      _retryCooldown = null;
+      _serverAsked = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _stopCooldown() {
+    _retryCooldown?.cancel();
+    _retryCooldown = null;
+    _serverAsked = false;
+  }
+
+  /// Hata ilk görüldüğünde sunucunun istediği bekleme başlar: düğme, kullanıcı
+  /// ona basmadan önce de kapalı kalır (erken basış sunucuya boş istek
+  /// attırırdı). Build içinde kurulur; zamanlayıcı yalnızca bir sonraki çizimde
+  /// görünen durumu değiştirir.
+  void _waitIfServerAsked(AsyncValue<T> value, Object error) {
+    if (widget.onRetry == null || identical(_waitedFor, value)) return;
+    final asked = error is AppException ? error.retryAfter : null;
+    if (asked == null) return;
+    _waitedFor = value;
+    _startCooldown(
+      asked < _retryWait
+          ? _retryWait
+          : (asked > _retryWaitMax ? _retryWaitMax : asked),
+      serverAsked: true,
+    );
+  }
+
+  void _retry() {
+    // Aynı karedeki ikinci dokunuş da buraya düşer: düğmenin kapanması bir
+    // sonraki karede görünür.
+    if (_retryCooldown != null) return;
+    // Sunucu süresi hata görüldüğünde başladı ve doldu; burada yalnızca
+    // ardışık dokunuşlara karşı kısa koruma kurulur.
+    _startCooldown(_retryWait, serverAsked: false);
+    setState(() {});
+    widget.onRetry?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,12 +165,20 @@ class _AsyncViewState<T> extends State<AsyncView<T>> {
         padding: EdgeInsets.all(AppSpacing.xxxl),
         child: Center(child: CircularProgressIndicator.adaptive()),
       ),
-      error: (error, _) => EmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: errorMessage(error),
-        actionLabel: widget.onRetry == null ? null : 'Tekrar dene',
-        onAction: widget.onRetry,
-      ),
+      error: (error, _) {
+        _waitIfServerAsked(value, error);
+        final waiting = _retryCooldown != null;
+        return EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: errorMessage(error),
+          // Kapalı düğme ekran okuyucuya nedensiz görünmesin.
+          message: waiting && _serverAsked
+              ? 'Sunucu biraz beklemenizi istedi. Birazdan tekrar deneyebilirsiniz.'
+              : null,
+          actionLabel: widget.onRetry == null ? null : 'Tekrar dene',
+          onAction: widget.onRetry == null || waiting ? null : _retry,
+        );
+      },
     );
   }
 }

@@ -381,6 +381,30 @@ public class ModerationDecisionTests(ModerationApiFactory factory) : IClassFixtu
         }
     }
 
+    [Fact]
+    public async Task The_limit_is_measured_after_normalisation_so_a_reason_cannot_outgrow_the_300_character_column()
+    {
+        var (owner, id, moderator) = await factory.ReadyAsync();
+
+        // 151 x U+0958 normalleşince 302 karakter olur (sütun 300): eskiden veritabanı 22001 verir, istek 500 olurdu.
+        using var response = await moderator.Client.RejectAsync(id, new string('क़', 151));
+
+        await response.AssertErrorAsync(HttpStatusCode.BadRequest, ErrorCodes.InvalidReason);
+        Assert.Equal(ModerationStatus.Pending, (await factory.ReadListingAsync(id)).Moderation);
+        Assert.Empty(await factory.NotificationsOfAsync(owner.UserId));
+    }
+
+    [Fact]
+    public async Task A_nul_character_in_the_reason_is_a_400_not_a_server_error()
+    {
+        var (_, id, moderator) = await factory.ReadyAsync();
+
+        using var response = await moderator.Client.RejectAsync(id, "Eksik bilgi\0 var");
+
+        await response.AssertErrorAsync(HttpStatusCode.BadRequest, ErrorCodes.ValidationError);
+        Assert.Equal(ModerationStatus.Pending, (await factory.ReadListingAsync(id)).Moderation);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("{}")]

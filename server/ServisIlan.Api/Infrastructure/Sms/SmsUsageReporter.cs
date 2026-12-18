@@ -20,7 +20,8 @@ public sealed record SmsBreakerState(
 
 /// <summary>
 /// SMS kullanım özeti. KİŞİSEL VERİ YOKTUR: yalnızca sayılar (telefon, ağ, kod bulunmaz).
-/// "Sent" sağlayıcıya iletilenler, "Failed" sağlayıcı hatası, "Rejected" sınıra takılıp HİÇ gönderilmeyenlerdir.
+/// "Sent" sağlayıcıya iletilenler, "Failed" sağlayıcı hatası, "Rejected" sınıra takılıp ya da gönderim öncesi adım (kod kaydı) başarısız
+/// olduğu için HİÇ gönderilmeyenlerdir.
 /// "Consumed" harcama tavanına sayılanlardır (gönderilen + hatalı; reddedilenler sayılmaz).
 /// </summary>
 public sealed record SmsUsageSnapshot(

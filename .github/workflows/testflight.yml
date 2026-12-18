@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       sunucu:
-        description: 'API adresi (https://...). Boşsa örnek veriyle derlenir.'
+        description: 'API adresi (https://...). ZORUNLU: boşsa iş akışı sırlara dokunmadan durur.'
         type: string
-        default: ''
+        required: true
   # Bu dosya değiştiğinde kendini dener: sır kullanmaz, hiçbir yere yüklemez.
   pull_request:
     paths: ['.github/workflows/testflight.yml']
@@ -25,16 +25,32 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      # Adres boşsa uygulama örnek veriyle derlenir (sahte doğrulama kodu, demo yönetici) ve Apple bulut imzasıyla
+      # TestFlight'a giden böyle bir paket yanıltıcı olur. Bu adım her şeyden önce çalışır ve imzalama sırlarına dokunmaz.
+      # Boş adres yalnızca bu dosyanın kendini denediği pull_request koşusunda olur (sır yok, yükleme yok).
+      - name: API adresini denetle
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SUNUCU: ${{ inputs.sunucu }}
+        run: |
+          if [ -z "$SUNUCU" ]; then
+            echo "::error::API adresi (sunucu) boş: böyle bir paket örnek veriyle çalışır (sahte doğrulama kodu, demo yönetici) ve TestFlight'a gönderilmemelidir. Gerçek API adresini https:// ile girin."
+            exit 1
+          fi
+          if [[ "$SUNUCU" != https://* ]]; then
+            echo "::error::API adresi https:// ile başlamalı"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
-      - name: Sırları ve adresi denetle
+      - name: Sırları denetle
         if: github.event_name == 'workflow_dispatch'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
-          SUNUCU: ${{ inputs.sunucu }}
         run: |
           eksik=''
           for ad in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64; do
@@ -42,10 +58,6 @@ jobs:
           done
           if [ -n "$eksik" ]; then
             echo "::error::Eksik sır:$eksik (README, Test dağıtımı)"
-            exit 1
-          fi
-          if [ -n "$SUNUCU" ] && [[ "$SUNUCU" != https://* ]]; then
-            echo "::error::API adresi https:// ile başlamalı"
             exit 1
           fi
 

@@ -43,8 +43,14 @@ class ApiClient {
   /// Sunucu oturumu reddettiğinde (anahtar silindikten sonra) çağrılır.
   final void Function()? onUnauthorized;
 
-  Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
-      _send(() => dio.get<dynamic>(path, queryParameters: query));
+  /// [cancel] iptal edilirse istek yarıda kesilir ve `cancelled` hatası döner.
+  Future<dynamic> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancel,
+  }) => _send(
+    () => dio.get<dynamic>(path, queryParameters: query, cancelToken: cancel),
+  );
 
   Future<dynamic> post(String path, {Object? data}) =>
       _send(() => dio.post<dynamic>(path, data: data));
@@ -84,7 +90,11 @@ class ApiClient {
 
   /// Sunucunun `{ "code": "...", "message": "..." }` gövdesini kullanır; yoksa
   /// duruma göre mesaj verir. Bağlantı mesajı yalnızca yanıt gelmediğinde.
+  /// 429 ve 503'te `Retry-After` süresi hataya eklenir.
   AppException _map(DioException error) {
+    if (error.type == DioExceptionType.cancel) {
+      return const AppException('İstek iptal edildi.', code: 'cancelled');
+    }
     final response = error.response;
     if (response == null) {
       return const AppException(
@@ -92,15 +102,17 @@ class ApiClient {
         code: 'network',
       );
     }
+    final status = response.statusCode ?? 0;
+    final wait = status == 429 || status == 503 ? _retryAfter(response) : null;
     final data = response.data;
     if (data is Map && data['message'] is String) {
       return AppException(
         data['message'] as String,
         code: data['code'] as String?,
+        retryAfter: wait,
       );
     }
     final path = error.requestOptions.path;
-    final status = response.statusCode ?? 0;
     return switch (status) {
       401 when path == '/api/auth/login' || path == '/api/auth/register' =>
         const AppException('Doğrulama kodu hatalı.', code: 'invalid_otp'),
@@ -123,13 +135,15 @@ class ApiClient {
         'Bu dosya türü desteklenmiyor.',
         code: 'unsupported_type',
       ),
-      429 => const AppException(
+      429 => AppException(
         'Çok fazla deneme yaptınız. Biraz sonra tekrar deneyin.',
         code: 'rate_limited',
+        retryAfter: wait,
       ),
-      >= 500 => const AppException(
+      >= 500 => AppException(
         'Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin.',
         code: 'server_error',
+        retryAfter: wait,
       ),
       // 400 ve diğerleri: ProblemDetails metni İngilizce olduğu için
       // gösterilmez.
@@ -138,5 +152,15 @@ class ApiClient {
         code: 'invalid_request',
       ),
     };
+  }
+
+  /// `Retry-After` saniye cinsinden gelir (sunucu tarih biçimi kullanmaz).
+  /// Anlaşılmayan ya da sıfır değer yok sayılır; bir güne sınırlanır.
+  static Duration? _retryAfter(Response<dynamic> response) {
+    final seconds = int.tryParse(
+      response.headers.value('retry-after')?.trim() ?? '',
+    );
+    if (seconds == null || seconds <= 0) return null;
+    return Duration(seconds: seconds.clamp(1, 86400));
   }
 }

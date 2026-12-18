@@ -22,6 +22,13 @@ on:
       - 'lib/core/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      # Sunucu testleri bu depo dosyalarını da okur (DeploymentFilesTests, ListingContractTests): değişince koşmalı.
+      # Liste ServisIlan.Api.Tests/Configuration/DeploymentFilesTests.cs içindeki bir testle de denetlenir.
+      - 'README.md'
+      - 'SECURITY.md'
+      - '.gitignore'
+      - '.github/workflows/play.yml'
+      - '.github/workflows/testflight.yml'
       - '.github/workflows/server.yml'
   pull_request:
     paths:
@@ -33,6 +40,11 @@ on:
       - 'lib/core/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      - 'README.md'
+      - 'SECURITY.md'
+      - '.gitignore'
+      - '.github/workflows/play.yml'
+      - '.github/workflows/testflight.yml'
       - '.github/workflows/server.yml'
   workflow_dispatch:
 
@@ -287,11 +299,19 @@ jobs:
           grep -q 'q=REDACTED' erisim.log
           grep -Eq '"Location":\["https://localhost[^"]*q=REDACTED' erisim.log
           if grep -q GIZLIARAMA erisim.log; then echo "::error::Arama metni erişim kaydına yazılmış"; exit 1; fi
-          # Saklama ayarları Caddy'ye ulaşmış mı
+          # Saklama ayarları Caddy'ye ulaşmış mı. Her desen sayıyı TAM eşler: değerden sonra rakam gelmemeli ([^0-9] ya da satır sonu),
+          # yoksa 25 değeri 250'yi, 400 değeri 4000'i de kabul ederdi. Değerler Caddyfile ile DeploymentFilesTests'te de karşılaştırılır.
           docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile > caddy.json
-          grep -Eq '"roll_keep": ?5000' caddy.json
-          grep -Eq '"roll_keep_days": ?366' caddy.json
+          grep -Eq '"roll_size_mb": ?25([^0-9]|$)' caddy.json
+          grep -Eq '"roll_keep": ?400([^0-9]|$)' caddy.json
+          grep -Eq '"roll_keep_days": ?366([^0-9]|$)' caddy.json
           grep -Eq '"roll_at": ?\["00:00"\]' caddy.json
+          # Sunucu zaman aşımları ve başlık sınırı (süreler nanosaniye)
+          grep -Eq '"read_header_timeout": ?10000000000([^0-9]|$)' caddy.json
+          grep -Eq '"read_timeout": ?60000000000([^0-9]|$)' caddy.json
+          grep -Eq '"write_timeout": ?60000000000([^0-9]|$)' caddy.json
+          grep -Eq '"idle_timeout": ?120000000000([^0-9]|$)' caddy.json
+          grep -Eq '"max_header_bytes": ?16384([^0-9]|$)' caddy.json
 
       - name: Yedek ve sıfırdan geri yükleme
         working-directory: server
@@ -311,7 +331,7 @@ jobs:
           sudo env gun="$gun" bash -euo pipefail <<'GERI'
           docker compose stop api &&
           docker compose exec -T postgres sh -c 'dropdb -U servis --force servis_ilan && createdb -U servis servis_ilan && pg_restore -U servis -d servis_ilan --exit-on-error' < /var/backups/servis/db-$gun.dump &&
-          docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine sh -c "tar xzf /in/uploads-$gun.tgz -C /data && chown -R 1654:1654 /data" &&
+          docker run --rm -v servis-ilan_uploads:/data -v /var/backups/servis:/in:ro alpine:3.22 sh -c "tar xzf /in/uploads-$gun.tgz -C /data && chown -R 1654:1654 /data" &&
           docker compose up -d --build
           GERI
           docker compose up -d --wait

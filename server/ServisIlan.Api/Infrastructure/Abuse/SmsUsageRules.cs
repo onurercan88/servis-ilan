@@ -8,6 +8,12 @@ public static class SmsUsageRules
     public const string Circuit = "sms.circuit.open";
     public const string GlobalHour = "sms.global.hour";
     public const string GlobalDay = "sms.global.day";
+
+    /// <summary>
+    /// Sınır denetim kapısı dolu (<see cref="SmsAbuseOptions.MaxConcurrentChecks"/>): istek veritabanına hiç dokunmadan geri çevrilir.
+    /// Hizmet geneli sayılır (503 sms_unavailable); yük azalınca kendiliğinden açılır.
+    /// </summary>
+    public const string Busy = "sms.global.busy";
     public const string PhoneCooldown = "sms.phone.cooldown";
     public const string PhoneFiveMinutes = "sms.phone.5min";
     public const string PhoneHour = "sms.phone.hour";

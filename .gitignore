@@ -55,3 +55,27 @@ app.*.map.json
 *.mobileprovision
 *.cer
 key.properties
+
+# Sertifika ve özel anahtar dosyaları.
+*.pem
+*.pfx
+
+# Ortam dosyaları (sırlar): yalnızca .env.example izlenir. Editör yedekleri (.env.save, .env~) de kapsanır.
+.env
+.env.*
+!.env.example
+
+# Hizmet hesabı ve API anahtarı JSON'ları (Google Play hizmet hesabı dahil).
+*service-account*.json
+*serviceaccount*.json
+play-*.json
+
+# Üretim ayarları ve yerel geçersiz kılmalar (sırları taşır; appsettings.Development.json izlenir, sır içermez).
+appsettings.Production.json
+appsettings.*.local.json
+.claude/settings.local.json
+
+# Editör ve araç yedekleri sırrın kopyasını taşıyabilir.
+*.save
+*.bak
+*~

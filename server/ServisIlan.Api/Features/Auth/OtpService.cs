@@ -7,6 +7,7 @@ using ServisIlan.Api.Infrastructure.Abuse;
 using ServisIlan.Api.Infrastructure.Auth;
 using ServisIlan.Api.Infrastructure.Errors;
 using ServisIlan.Api.Infrastructure.Options;
+using ServisIlan.Api.Infrastructure.Sms;
 using ServisIlan.Api.Infrastructure.Text;
 
 namespace ServisIlan.Api.Features.Auth;
@@ -29,7 +30,9 @@ public sealed class OtpService(
     TimeProvider clock,
     IOptions<AuthOptions> authOptions,
     IOptions<SmsOptions> smsOptions,
-    IOptions<AbuseOptions> abuseOptions)
+    IOptions<AbuseOptions> abuseOptions,
+    IOptions<AdminOptions> adminOptions,
+    ILogger<OtpService> logger)
 {
     public const string PhoneError = "Geçerli bir cep telefonu girin (5XX XXX XX XX).";
 
@@ -71,9 +74,13 @@ public sealed class OtpService(
             await db.Users.AsNoTracking().AnyAsync(u => u.Phone == phone && u.Status == UserStatus.Blocked, cancellationToken);
 
         var code = OtpCode.Generate();
+
+        // Kod, gönderim hakkı alındıktan sonra ama SMS'ten ÖNCE kaydedilir: kayıt başarısız olursa (ör. veritabanı doygun) SMS hiç gitmez,
+        // kullanıcıya gelen ama doğrulanamayan boşuna bir SMS yedirilmez. Sınıra takılan istek buraya hiç gelmez, yani eski geçerli
+        // kodu bozamaz (F). İptal belirteci verilmez: hak alındıysa istemci bağlantısı kopsa bile SMS ve kayıt birlikte tamamlanmalı.
         var result = suppressed
             ? await dispatcher.SimulateOtpAsync(phone, challengeId, cancellationToken)
-            : await dispatcher.SendOtpAsync(phone, code, challengeId, cancellationToken);
+            : await dispatcher.SendOtpAsync(phone, code, challengeId, cancellationToken, () => AddChallengeAsync(challengeId, phone, code, CancellationToken.None));
         if (suppressed && result.Status == SmsDispatchStatus.Sent)
         {
             var typical = runtime.TypicalSendDuration;
@@ -92,20 +99,30 @@ public sealed class OtpService(
         switch (result.Status)
         {
             case SmsDispatchStatus.Sent:
-                // Yeni kod YALNIZCA SMS gittikten sonra kaydedilir: sınıra takılan istek eski geçerli kodu bozamaz (F).
-                // İptal belirteci verilmez: SMS gittiyse istemci bağlantısı kopsa bile kod kaydedilmeli, yoksa gelen kod "hatalı" çıkar.
-                await StoreChallengeAsync(challengeId, phone, code, CancellationToken.None);
+                // Kod SMS'ten önce kaydedildi; burada yalnızca eski kodlar kapatılır. Doğrulama zaten EN YENİ kodu seçtiğinden bu adım
+                // derinlemesine savunmadır: başarısız olması kullanıcıya hata olarak yansımaz.
+                await CloseOlderChallengesQuietlyAsync(challengeId, phone);
                 return;
 
             case SmsDispatchStatus.Throttled:
                 throw Throttled(result);
 
             default:
-                // Tavan, devre kesici ya da sağlayıcı hatası: istemci için hepsi "şu an gönderilemiyor".
+                // Sağlayıcı hatasında SMS gitmedi: kaydedilen kod silinir, böylece daha önceki geçerli kod yeniden en yeni olur.
+                if (result.Status == SmsDispatchStatus.ProviderFailed)
+                {
+                    await DiscardChallengeQuietlyAsync(challengeId);
+                }
+
+                // Tavan, devre kesici, yoğunluk kapısı ya da sağlayıcı hatası: istemci için hepsi "şu an gönderilemiyor".
+                // Retry-After sınırlayıcıdan gelir: tavanda pencere kayıp bir hak açılana kadar, devre kesicide kısa sabit bir ipucu
+                // (60 sn; kesin açılış zamanı değil), yoğunlukta 5 sn; sağlayıcı hatasında yok. Değer tüm numaralar için aynıdır
+                // (hesabın varlığını sızdırmaz).
                 throw new ApiException(
                     503,
                     ErrorCodes.SmsUnavailable,
-                    "Doğrulama kodu şu anda gönderilemiyor. Lütfen biraz sonra tekrar deneyin.");
+                    "Doğrulama kodu şu anda gönderilemiyor. Lütfen biraz sonra tekrar deneyin.",
+                    result.RetryAfter);
         }
     }
 
@@ -174,7 +191,7 @@ public sealed class OtpService(
             // Yalnızca gerçek bir tahmin (deneme hakkı harcayan) yanlışsa sayılır; eşzamanlı yarışta hak alamayan istek sayılmaz.
             if (reserved == 1)
             {
-                await RegisterFailureAsync(phoneHash, pairHash, cancellationToken);
+                await RegisterFailureAsync(phone, phoneHash, pairHash, cancellationToken);
             }
 
             throw InvalidCode();
@@ -211,26 +228,61 @@ public sealed class OtpService(
         }
     }
 
-    private async Task RegisterFailureAsync(string phoneHash, string pairHash, CancellationToken cancellationToken)
+    private async Task RegisterFailureAsync(string phone, string phoneHash, string pairHash, CancellationToken cancellationToken)
     {
         // Saatte N yanlıştan sonra kilit konur: ilk N-1 yanlış serbest, N'inci kotayı aşar. Önce yanlış yapan ağ kilitlenir
         // (sahibi başka ağdan etkilenmez); çok ağdan gelen tahminler daha yüksek tavanda telefonu herkese kilitler.
         var auth = authOptions.Value;
         var duration = TimeSpan.FromMinutes(auth.VerifyLockMinutes);
         var mine = await quota.TryConsumeAsync(FailBucket, pairHash, Hour, auth.VerifyFailuresBeforeLock - 1, cancellationToken);
-        if (!mine.Allowed)
+        if (!mine.Allowed &&
+            await blocker.BlockAsync(AbuseBlockKeys.PhoneNetworkLock(pairHash), duration, "otp.verify.failures", cancellationToken))
         {
-            await blocker.BlockAsync(AbuseBlockKeys.PhoneNetworkLock(pairHash), duration, "otp.verify.failures", cancellationToken);
+            await WarnIfStaffAsync(phone, "ağ");
         }
 
         var total = await quota.TryConsumeAsync(FailBucket, phoneHash, Hour, auth.VerifyFailuresBeforePhoneLock - 1, cancellationToken);
-        if (!total.Allowed)
+        if (!total.Allowed &&
+            await blocker.BlockAsync(AbuseBlockKeys.PhoneLock(phoneHash), duration, "otp.verify.failures.phone", cancellationToken))
         {
-            await blocker.BlockAsync(AbuseBlockKeys.PhoneLock(phoneHash), duration, "otp.verify.failures.phone", cancellationToken);
+            await WarnIfStaffAsync(phone, "telefon");
+        }
+    }
+
+    /// <summary>
+    /// Yönetici ya da moderatör numarasında doğrulama kilidi YENİ konduysa Warning yazar: yetkili hesabı hedefleyen kaba kuvvet denemesi
+    /// işletmeciye görünür olsun. Telefon yalnızca maskeli (son 4 hane) yazılır. Yalnızca günlük içindir: arama hatası doğrulama
+    /// yanıtını (400 invalid_otp) bozmaz.
+    /// </summary>
+    private async Task WarnIfStaffAsync(string phone, string scope)
+    {
+        try
+        {
+            var staff = adminOptions.Value.IsAdminPhone(phone) ||
+                await db.Users.AsNoTracking().AnyAsync(u => u.Phone == phone && u.StaffRole != StaffRole.None && u.Status != UserStatus.Deleted, CancellationToken.None);
+            if (staff)
+            {
+                logger.LogWarning(
+                    "Yönetici/moderatör numarasında çok sayıda yanlış doğrulama kodu: {Scope} kilidi devreye girdi (numara {Phone}). Kod tahmini denemesi olabilir.",
+                    scope,
+                    PhoneMask.Mask(phone));
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Doğrulama kilidi uyarısı yazılamadı");
         }
     }
 
     private async Task StoreChallengeAsync(Guid id, string phone, string code, CancellationToken cancellationToken)
+    {
+        await AddChallengeAsync(id, phone, code, cancellationToken);
+
+        // Yeni istek eskisini geçersiz kılar (doğrulama zaten en yeniye bakar; eskiler de kapatılır).
+        await CloseOlderChallengesAsync(id, phone, cancellationToken);
+    }
+
+    private async Task AddChallengeAsync(Guid id, string phone, string code, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         db.OtpChallenges.Add(new OtpChallenge
@@ -242,11 +294,48 @@ public sealed class OtpService(
             ExpiresAt = now + authOptions.Value.OtpTtl,
         });
         await db.SaveChangesAsync(cancellationToken);
+    }
 
-        // Yeni istek eskisini geçersiz kılar (doğrulama zaten en yeniye bakar; eskiler de kapatılır).
-        await db.OtpChallenges
-            .Where(c => c.Phone == phone && c.Id != id && c.UsedAt == null)
+    /// <summary>
+    /// <paramref name="id"/> kodundan ESKİ kodları kapatır. Kod SMS'ten önce kaydedildiğinden iki istek aynı numara için üst üste binebilir
+    /// (ilkinin SMS'i yavaş, ikincisi sonradan kaydedilip önce bitmiş): kapatma yalnızca bu kodun kayıt anından önce ya da aynı anda yazılmış
+    /// kodlara dokunur, daha YENİ bir kodu kapatmaz (doğrulama en yeniye baktığından aksi halde hiçbir kod çalışmazdı). Kod satırı
+    /// yoksa (silinmişse) alt sorgu boş döner ve hiçbir şey kapanmaz. Eşit zaman damgası eski sayılır (donuk saatli testler;
+    /// gerçek saatte iki kodun aynı mikrosaniyede yazılması beklenmez).
+    /// </summary>
+    private Task<int> CloseOlderChallengesAsync(Guid id, string phone, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var createdAt = db.OtpChallenges.Where(n => n.Id == id).Select(n => n.CreatedAt);
+        return db.OtpChallenges
+            .Where(c => c.Phone == phone && c.Id != id && c.UsedAt == null && c.CreatedAt <= createdAt.First())
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedAt, now), cancellationToken);
+    }
+
+    /// <summary>SMS gittikten sonra eski kodları kapatır; başarısız olursa yalnızca günlüğe yazar (kod zaten kayıtlı ve en yenidir).</summary>
+    private async Task CloseOlderChallengesQuietlyAsync(Guid id, string phone)
+    {
+        try
+        {
+            await CloseOlderChallengesAsync(id, phone, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Eski doğrulama kodları kapatılamadı");
+        }
+    }
+
+    /// <summary>Gönderilemeyen SMS'in önceden kaydedilmiş kodunu siler; silinemezse (süresi 5 dakikada dolar) yalnızca günlüğe yazar.</summary>
+    private async Task DiscardChallengeQuietlyAsync(Guid id)
+    {
+        try
+        {
+            await db.OtpChallenges.Where(c => c.Id == id).ExecuteDeleteAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Gönderilemeyen doğrulama kodu silinemedi");
+        }
     }
 
     private string? FixedCodeFor(string phone)

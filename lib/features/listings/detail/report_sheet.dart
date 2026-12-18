@@ -43,6 +43,9 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
   }
 
   Future<void> _send() async {
+    // Düğmenin kapanması bir sonraki karede görünür: ikinci dokunuş ikinci
+    // şikâyet göndermesin.
+    if (_busy || _reason == null) return;
     setState(() => _busy = true);
     try {
       await ref

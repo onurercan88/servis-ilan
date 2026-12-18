@@ -17,7 +17,14 @@ abstract class TokenStorage {
 class SecureTokenStorage implements TokenStorage {
   static const _key = 'auth_token';
   static const _accountKey = 'auth_account';
-  final _storage = const FlutterSecureStorage();
+  // iOS: anahtar cihaza bağlıdır; şifreli yedekle başka cihaza taşınmaz.
+  // İlk kilit açılışından sonra arka planda da okunabilir. Android yedeği
+  // zaten kapalıdır.
+  final _storage = const FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
 
   @override
   Future<String?> read() => _storage.read(key: _key);

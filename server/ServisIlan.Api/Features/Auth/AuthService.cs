@@ -115,6 +115,23 @@ public sealed class AuthService(
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
     }
 
+    /// <summary>
+    /// Kullanıcının TÜM açık oturum anahtarlarını (isteği yapan dahil) iptal eder: "tüm cihazlardan çıkış" ve kayıp/çalıntı telefon için.
+    /// İptal ile denetim kaydı (<c>auth.logout_all</c>, yalnızca iptal sayısı) tek işlemde yazılır. Tekrar çağrı zararsızdır.
+    /// İptal edilen ve sayılan anahtarlar yalnızca GERÇEKTEN açık olanlardır (iptal edilmemiş ve süresi dolmamış): süresi dolmuş anahtar
+    /// zaten geçersizdir (<c>BearerTokenHandler</c>) ve bakım işi siler; onu iptal etmek yetkiyi değiştirmez, yalnızca sayıyı şişirirdi.
+    /// </summary>
+    public async Task LogoutAllAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var revoked = await db.AuthTokens.Where(t => t.UserId == userId && t.RevokedAt == null && t.ExpiresAt > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+        db.Audit(clock, userId, "auth.logout_all", "user", userId, new { revoked });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private User Build(Guid userId, string phone, UserRole role, ProfileData profile, string? imageUrl, DateTimeOffset now)
     {
         var user = new User
