@@ -1,8 +1,10 @@
 using ServisIlan.Api.Infrastructure.Text;
+using ServisIlan.Api.Tests.Infrastructure;
 
 namespace ServisIlan.Api.Tests.Text;
 
 /// <summary>Vaka listeleri test/fix_forms_test.dart (istemci validateNoPhone) ile birebir aynıdır.</summary>
+[Collection(TimedTests.Name)]
 public class PhoneTextGuardTests
 {
     [Theory]

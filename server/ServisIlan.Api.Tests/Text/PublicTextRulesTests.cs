@@ -5,6 +5,7 @@ using ServisIlan.Api.Features.Listings;
 using ServisIlan.Api.Infrastructure.Errors;
 using ServisIlan.Api.Infrastructure.Json;
 using ServisIlan.Api.Infrastructure.Text;
+using ServisIlan.Api.Tests.Infrastructure;
 using ServisIlan.Api.Tests.Listings;
 
 namespace ServisIlan.Api.Tests.Text;
@@ -13,6 +14,7 @@ namespace ServisIlan.Api.Tests.Text;
 /// Herkese açık metin kuralları (ad, firma adı, ilan başlığı/açıklaması/güzergâh notu): telefon gizleme, e-posta/@kullanıcı/bağlantı,
 /// görünmez dolgu karakteri ve alanlar arası bölünmüş numara. Veritabanı gerektirmez.
 /// </summary>
+[Collection(TimedTests.Name)]
 public class PublicTextRulesTests
 {
     private static ApiException Rejected(Action action) => Assert.Throws<ApiException>(action);
