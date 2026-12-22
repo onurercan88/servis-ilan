@@ -109,6 +109,20 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   /// Düzenlenen ilanın kaydedilmeden önceki onay durumu.
   ModerationStatus? get _wasModeration => widget.listing?.moderation;
 
+  ContactPreference get _contact => ContactPreference(
+    allowCall: _draft.allowCall,
+    allowWhatsApp: _draft.allowWhatsApp,
+  );
+
+  /// Kaydetmek ilanı yeniden onaya göndermez: içerik aynı ya da yalnızca
+  /// iletişim izni kapatıldı.
+  bool get _keepsApproval {
+    final saved = widget.listing;
+    return saved != null &&
+        saved.moderation != ModerationStatus.rejected &&
+        _input!.copyWith(contact: _contact).keepsApprovalOf(saved.content);
+  }
+
   String get _submitLabel {
     if (_autoApproved) return _editing ? 'Kaydet' : 'Yayınla';
     if (!_editing) return 'Onaya gönder';
@@ -125,6 +139,8 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
       null =>
         'Gönderdikten sonra ekibimiz ilanınızı inceler. Onaylanınca yayına '
             'girer ve $days gün görünür.',
+      ModerationStatus.approved when _keepsApproval =>
+        'İlan içeriğini değiştirmediniz; kaydettiğinizde yeniden incelenmez.',
       ModerationStatus.approved =>
         'Kaydettiğinizde ilanınız yeniden incelenir. Onaylanana kadar '
             'yayında görünmez.',
@@ -227,18 +243,20 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
   Future<void> _publish() => _flight.run(_send);
 
   Future<void> _send() async {
-    final contact = ContactPreference(
-      allowCall: _draft.allowCall,
-      allowWhatsApp: _draft.allowWhatsApp,
-    );
+    final contact = _contact;
     if (!contact.sharesPhone) {
+      final (question, label) = _autoApproved
+          ? ('yayınlansın mı?', 'Yine de yayınla')
+          : _keepsApproval
+          ? ('kaydedilsin mi?', 'Yine de kaydet')
+          : ('onaya gönderilsin mi?', 'Yine de gönder');
       final proceed = await confirm(
         context,
         title: 'Telefonunuz paylaşılmayacak',
         message:
             'İletişim onayı vermediğiniz için kimse size ulaşamaz. Yine de '
-            '${_autoApproved ? 'yayınlansın mı?' : 'onaya gönderilsin mi?'}',
-        confirmLabel: _autoApproved ? 'Yine de yayınla' : 'Yine de gönder',
+            '$question',
+        confirmLabel: label,
       );
       if (!proceed || !mounted) return;
     }
@@ -382,6 +400,10 @@ class _ListingWizardState extends ConsumerState<ListingWizard> {
                   controlAffinity: ListTileControlAffinity.leading,
                   side: checkboxSide(context),
                   title: const Text('WhatsApp’tan yazılmasını onaylıyorum'),
+                  subtitle: const Text(
+                    'Bir üye WhatsApp düğmesine dokununca numaranız ve ilan '
+                    'başlığınız, yurt dışındaki WhatsApp’a iletilir.',
+                  ),
                   value: _draft.allowWhatsApp,
                   onChanged: (v) => setState(() => _draft.allowWhatsApp = v!),
                 ),

@@ -10,6 +10,7 @@ import '../../providers/listing_providers.dart';
 import '../../providers/saved_search_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../shared/info_page.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/form_fields.dart';
 
@@ -159,9 +160,9 @@ class SettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 ListTile(
-                  title: const Text('KVKK Aydınlatma Metni'),
+                  title: Text(InfoPage.privacy.title),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/legal/privacy'),
+                  onTap: () => openInfoPage(context, ref, InfoPage.privacy),
                 ),
                 ListTile(
                   title: const Text('Kullanım Koşulları'),

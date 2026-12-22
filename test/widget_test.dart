@@ -121,7 +121,7 @@ void main() {
     },
   );
 
-  testWidgets('firma üyeliği: form, KVKK onayı, SMS kodu', variant: ios, (
+  testWidgets('firma üyeliği: form, koşulların kabulü, SMS kodu', variant: ios, (
     tester,
   ) async {
     await pumpApp(tester);

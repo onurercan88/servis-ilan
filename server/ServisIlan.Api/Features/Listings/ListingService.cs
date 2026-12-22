@@ -164,7 +164,8 @@ public sealed class ListingService(
 
     /// <summary>
     /// Yalnızca sahibi. İçerik değişince ilan yeniden onaya gider (reddedilen ilan değişmese de yeniden gönderilebilir);
-    /// yönetici ilanı doğrudan onaylı kalır. İçerik aynıysa (reddedilmiş değilse) hiçbir şey değişmez.
+    /// yönetici ilanı doğrudan onaylı kalır. İçerik aynıysa (reddedilmiş değilse) onay durumu ve tarihler değişmez; yalnızca
+    /// kapatılan iletişim izni yazılır. Rızayı geri almak günlük düzenleme sınırına da takılmaz (yeniden açmak takılır).
     /// </summary>
     public async Task<ListingResponse> UpdateAsync(Guid id, ListingRequest request, CancellationToken cancellationToken)
     {
@@ -182,8 +183,12 @@ public sealed class ListingService(
 
         var content = ListingValidator.Validate(request, Today(now));
         var isAdmin = current.IsAdmin;
-        if (!isAdmin && listing.Moderation != ModerationStatus.Rejected && content.Matches(listing))
+        if (!isAdmin && listing.Moderation != ModerationStatus.Rejected && content.KeepsApprovalOf(listing))
         {
+            listing.AllowCall = content.AllowCall;
+            listing.AllowWhatsApp = content.AllowWhatsApp;
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return ListingMapper.ToResponse(listing, includeReview: true);
         }
 

@@ -25,7 +25,7 @@ public class User
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
 
-    /// <summary>KVKK aydınlatma metni onayının zamanı (üyelikte alınır).</summary>
+    /// <summary>Kullanım koşullarının kabul zamanı (üyelikte alınır). Aydınlatma metni için onay istenmez; sütun adı eskiden kalmadır.</summary>
     public DateTimeOffset? PrivacyConsentAt { get; set; }
 
     public DateTimeOffset? DeletedAt { get; set; }

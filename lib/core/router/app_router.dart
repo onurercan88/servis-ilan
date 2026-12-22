@@ -7,7 +7,7 @@ import '../../features/admin/listing_review_screen.dart';
 import '../../features/admin/moderators_screen.dart';
 import '../../features/admin/pending_listings_screen.dart';
 import '../../features/admin/reports_screen.dart';
-import '../../features/auth/legal_screen.dart';
+import '../../features/auth/terms_screen.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/auth/phone_login_screen.dart';
 import '../../features/auth/register_screen.dart';
@@ -99,7 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (path == '/welcome') return '/home';
         return _under(path, _memberOnly) ? '/login' : null;
       }
-      return isAuthPath || path.startsWith('/legal/') ? null : '/welcome';
+      return isAuthPath || path == '/legal/terms' ? null : '/welcome';
     },
     routes: [
       StatefulShellRoute.indexedStack(
@@ -129,10 +129,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         redirect: (_, state) => state.extra is OtpArgs ? null : '/welcome',
         builder: (_, state) => OtpScreen(args: state.extra! as OtpArgs),
       ),
-      page(
-        '/legal/:document',
-        (state) => LegalScreen(document: state.pathParameters['document']!),
-      ),
+      page('/legal/terms', (_) => const TermsScreen()),
       page(
         '/listing/:id',
         (state) => ListingDetailScreen(listingId: state.pathParameters['id']!),

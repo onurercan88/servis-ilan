@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../core/utils/formatters.dart';
 import 'enums.dart';
 import 'listing_details.dart';
@@ -58,6 +60,14 @@ class ListingInput {
   final ListingDetails details;
 
   ListingType get type => details.type;
+
+  /// [saved] ile aynı içerik mi? Kapatılan iletişim izni fark sayılmaz: rızayı
+  /// geri almak ilanı yeniden onaya göndermez. Açılan izin farktır.
+  bool keepsApprovalOf(ListingInput saved) =>
+      (!contact.allowCall || saved.contact.allowCall) &&
+      (!contact.allowWhatsApp || saved.contact.allowWhatsApp) &&
+      jsonEncode(copyWith(contact: saved.contact).toJson()) ==
+          jsonEncode(saved.toJson());
 
   ListingInput copyWith({ContactPreference? contact}) => ListingInput(
     title: title,

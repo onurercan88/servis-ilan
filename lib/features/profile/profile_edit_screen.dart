@@ -127,8 +127,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                           icon: Icons.phone_iphone,
                           text:
                               'Telefon: ${formatPhone(_account!.user.phone)}. '
-                              'Numara değişikliği için destekle iletişime '
-                              'geçin.',
+                              'Numara değiştirilemez. Yeni numara için '
+                              'hesabınızı silip yeniden üye olabilirsiniz; '
+                              'ilanlarınız yeni hesaba geçmez.',
                         ),
                         const SizedBox(height: AppSpacing.xl),
                         if (_problem != null) FormProblem(_problem!),

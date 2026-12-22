@@ -18,7 +18,8 @@ abstract class ListingRepository {
   Future<Listing> create(ListingInput input);
 
   /// İçerik değişirse ilan yeniden onaya gider; reddedilmiş ilan da bu yoldan
-  /// düzenlenip yeniden gönderilir.
+  /// düzenlenip yeniden gönderilir. Yalnızca iletişim izni kapatılırsa onay
+  /// durumu korunur (bkz. [ListingInput.keepsApprovalOf]).
   Future<Listing> update(String id, ListingInput input);
   Future<void> delete(String id);
 

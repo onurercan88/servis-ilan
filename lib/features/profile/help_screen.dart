@@ -4,13 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/core_providers.dart';
+import '../../shared/info_page.dart';
 import '../../shared/widgets/common.dart';
 
 class HelpScreen extends ConsumerWidget {
   const HelpScreen({super.key});
-
-  /// Yayından önce gerçek destek adresiyle değiştirilmelidir.
-  static const supportEmail = 'destek@example.com';
 
   static final _questions = [
     (
@@ -37,6 +35,7 @@ class HelpScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final email = ref.watch(appConfigProvider).supportEmail;
     return Scaffold(
       appBar: AppBar(title: const Text('Yardım ve Destek')),
       body: ListView(
@@ -73,18 +72,25 @@ class HelpScreen extends ConsumerWidget {
               ),
             ),
           const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final opened = await ref
-                  .read(contactLauncherProvider)
-                  .email(supportEmail);
-              if (!opened && context.mounted) {
-                showMessage(context, 'Destek adresi: $supportEmail');
-              }
-            },
-            icon: const Icon(Icons.mail_outline),
-            label: const Text('Destek ekibine yaz'),
-          ),
+          if (email.isEmpty)
+            OutlinedButton.icon(
+              onPressed: () => openInfoPage(context, ref, InfoPage.support),
+              icon: const Icon(Icons.support_agent),
+              label: Text(InfoPage.support.title),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: () async {
+                final opened = await ref
+                    .read(contactLauncherProvider)
+                    .email(email);
+                if (!opened && context.mounted) {
+                  showMessage(context, 'Destek adresi: $email');
+                }
+              },
+              icon: const Icon(Icons.mail_outline),
+              label: const Text('Destek ekibine yaz'),
+            ),
         ],
       ),
     );
