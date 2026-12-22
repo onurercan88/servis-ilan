@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/core_providers.dart';
 import '../../providers/otp_provider.dart';
+import '../../shared/info_page.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/form_fields.dart';
 import 'otp_screen.dart';
@@ -88,7 +89,9 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xxl),
                 PhoneField(controller: _phone, onSubmitted: _submit),
-                const SizedBox(height: AppSpacing.xl),
+                const SizedBox(height: AppSpacing.lg),
+                const PrivacyNotice(),
+                const SizedBox(height: AppSpacing.md),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: const Text('Kod Gönder'),

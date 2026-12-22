@@ -502,6 +502,35 @@ void main() {
       );
       expect(db.listings[listing.id]!.moderation, ModerationStatus.pending);
     });
+
+    testWidgets('yalnızca iletişim iznini kapatmak ilanı yayında bırakır', (
+      tester,
+    ) async {
+      final db = await _database();
+      final listing = db.listings.values.firstWhere(
+        (l) =>
+            l.ownerId == _hostess &&
+            l.stateAt(_now) == ListingState.active &&
+            l.content.contact.sharesPhone,
+      );
+      await _open(tester, '/listing/${listing.id}/edit', db, userId: _hostess);
+      await _tap(tester, _text('Devam'));
+      for (final checkbox in tester.widgetList<Checkbox>(
+        find.byType(Checkbox),
+      )) {
+        if (checkbox.value!) await _tap(tester, find.byWidget(checkbox));
+      }
+
+      expect(find.textContaining('yeniden incelenmez'), findsOneWidget);
+      await _tap(tester, _text('Kaydet'));
+      expect(find.textContaining('kaydedilsin mi?'), findsOneWidget);
+      await _tap(tester, _text('Yine de kaydet'));
+
+      expect(_text('İlanınız güncellendi.'), findsOneWidget);
+      final saved = db.listings[listing.id]!;
+      expect(saved.stateAt(_now), ListingState.active);
+      expect(saved.content.contact.sharesPhone, isFalse);
+    });
   });
 
   group('İlanlarım', () {

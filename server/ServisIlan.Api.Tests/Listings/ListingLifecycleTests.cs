@@ -91,6 +91,54 @@ public class ListingLifecycleTests(ListingsApiFactory factory) : IClassFixture<L
     }
 
     [Fact]
+    public async Task Withdrawing_contact_consent_hides_the_phone_at_once_and_keeps_the_listing_published()
+    {
+        var owner = await factory.ActorAsync(UserRole.Company);
+        var viewer = await factory.ActorAsync(UserRole.Driver);
+        var (created, body) = await CreateApprovedAsync(owner.Client);
+        var id = created.IdOf();
+        var before = await factory.ReadListingAsync(id);
+        factory.Clock.Advance(TimeSpan.FromHours(5));
+
+        // Önce yalnızca WhatsApp, sonra arama izni de kapatılır.
+        foreach (var allowCall in new[] { true, false })
+        {
+            body["contact"] = new { allowCall, allowWhatsApp = false };
+            using var response = await owner.Client.PutJsonAsync($"/api/listings/{id}", body);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        var after = await factory.ReadListingAsync(id);
+        Assert.False(after.AllowCall);
+        Assert.False(after.AllowWhatsApp);
+        Assert.Equal(ModerationStatus.Approved, after.Moderation);
+        Assert.Equal("Zeynep A.", after.ReviewedByName);
+        Assert.Equal(before.SubmittedAt, after.SubmittedAt);
+        Assert.Equal(before.ExpiresAt, after.ExpiresAt);
+        Assert.Contains(id, await factory.Anonymous().GetIdsAsync("/api/listings"));
+        using var contact = await viewer.Client.GetAsync($"/api/listings/{id}/contact");
+        Assert.Equal(HttpStatusCode.Forbidden, contact.StatusCode);
+
+        // Yeniden açmak rızayı geri almak değildir: ilan incelemeye gider.
+        body["contact"] = new { allowCall = true, allowWhatsApp = false };
+        var reopened = await (await owner.Client.PutJsonAsync($"/api/listings/{id}", body)).ReadElementAsync();
+        Assert.Equal("pending", reopened.GetProperty("moderation").GetString());
+    }
+
+    [Fact]
+    public async Task Withdrawing_consent_together_with_another_change_still_goes_to_review()
+    {
+        var owner = await factory.ActorAsync(UserRole.Company);
+        var (created, body) = await CreateApprovedAsync(owner.Client);
+        body["contact"] = new { allowCall = false, allowWhatsApp = false };
+        body["description"] = "Değişen açıklama";
+
+        var updated = await (await owner.Client.PutJsonAsync($"/api/listings/{created.IdOf()}", body)).ReadElementAsync();
+
+        Assert.Equal("pending", updated.GetProperty("moderation").GetString());
+    }
+
+    [Fact]
     public async Task A_rejected_listing_is_resubmitted_even_when_the_content_is_unchanged()
     {
         var owner = await factory.ActorAsync(UserRole.Company);

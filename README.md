@@ -11,7 +11,7 @@ Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: ver
 | Kontrol | Sonuç |
 | --- | --- |
 | `flutter analyze` | Sorun yok |
-| `flutter test` | 445 test geçti (55 sözleşme testi sunucu adresi verilmeden atlanır) |
+| `flutter test` | 523 test geçti (55 sözleşme testi sunucu adresi verilmeden atlanır) |
 | Web derlemesi | Son kodla (yeni tasarım ve inceleme düzeltmeleri dahil) derlendi; 390×844 ölçüsünde ana sayfa, arama ve filtre sayfası gözle incelendi (12 Aralık 2026, [Tasarım](#tasarım)). Alan, çip, rozet ve kart yerleşimi ayrıca gerçek Nunito ile çizilen görüntülerde açık ve koyu temada incelendi |
 | Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada". Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi, testle korundu ve düzeltmeli kodla alınan simülatör ve emülatör görüntülerinde (filtre sayfası ×2, red sebebi sayfası ×2) doğrulandı. Gerçek cihazda denenmedi |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 13 Aralık 2026, arama alarmı değişiklikleriyle) |
@@ -247,7 +247,7 @@ Görünüm sıcak, sakin ve yuvarlaktır (yumuşak tema). Tasarım yalnızca gö
 
 - **Görünürlük:** Onaylanmamış ilan ana sayfada, aramada, il ve firma sayfalarında, öne çıkanlarda ve favorilerde görünmez; başkası için "bulunamadı" demektir. Yalnızca sahibi (İlanlarım, ilan detayı) ve yetkililer görür. Onaylanmamış ilanda Ara, WhatsApp, favori ve şikâyet yoktur.
 - **Süre:** 14 gün **onay anında** başlar, beklerken işlemez. "Süreyi uzat" ve "Yeniden yayınla" yalnızca onaylı ilanda çalışır; yayından kaldırma ve silme her durumda mümkündür.
-- **Düzenleme:** İçeriği değişen ilan yeniden onaya gider ve onaylanana kadar yayında görünmez. Onaylanmayan ilanda detaydaki "Düzenle ve yeniden gönder" aynı yolu kullanır.
+- **Düzenleme:** İçeriği değişen ilan yeniden onaya gider ve onaylanana kadar yayında görünmez. Onaylanmayan ilanda detaydaki "Düzenle ve yeniden gönder" aynı yolu kullanır. Yalnızca iletişim izni kapatılırsa (rızayı geri alma) ilan yayında kalır; izni açmak içerik değişikliği sayılır.
 - **Yetkililer:** *Yönetici* (admin) ve *moderatör*. İkisi de ayrı hesap türü değildir; normal bir hesaba (firma, şoför, hostes) bağlı `staffRole` yetkisidir. Moderatör yetkisini yalnızca yönetici verir ve alır (Hesabım > Yönetim > Moderatörler; telefon numarası ya da adla kullanıcı aranır). Yönetici yetkisi uygulamadan verilmez ya da alınmaz, sunucuda atanır.
 - **Kendi ilanı:** Yöneticinin ilanı onaysız yayınlanır. Moderatörün ilanı onaya düşer ve kendi ilanını onaylayamaz ya da reddedemez; başka bir yetkili karar verir.
 - **Red sebebi zorunludur** (kırpıldıktan sonra 5-300 karakter). Hazır sebepler (telefon numarası içeriyor, eksik ya da yanıltıcı bilgi, uygunsuz içerik, tekrar eden ilan, diğer) alanı doldurur, istenirse düzenlenir.
@@ -434,7 +434,7 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - `GET /api/favorites` süresi dolan ve yayından kaldırılan ilanları da doğru `status` ve `expiresAt` ile döndürür; uygulama bunları durum etiketiyle gösterir. Onaylanmamış ilanı döndürmez.
 - **Yetki sunucuda denetlenir.** `/api/moderation/*` yalnızca moderatör ve yöneticiye, `/api/admin/*` yalnızca yöneticiye açıktır (aksi `403`). Rol veritabanından okunur; istemciden gelen `staffRole` (kayıt ve `PUT /api/users/me` dahil) yok sayılır. Arayüzdeki gizleme güvenlik sağlamaz.
 - **Onaylanmamış ilan gizlidir.** `moderation` değeri `approved` olmayan ilan genel listelerde (`/api/listings`, arama, firma ilanları, öne çıkanlar) dönmez. `GET /api/listings/{id}` onaylanmamış ilanı yalnızca sahibine ve yetkililere verir, diğerlerine `404` döner; `/contact` onaylanmamış ilan için `404` verir. `GET /api/listings/mine` her durumu içerir.
-- **Yaşam döngüsü:** Yeni ilan `pending` başlar (sahibi yönetici ise doğrudan `approved`). İçerik değişince `PUT` ilanı `pending` yapar, `rejectionReason` ve `reviewedAt` temizlenir, `submittedAt` güncellenir. İstemcinin gönderdiği `moderation`, `publishedAt`, `expiresAt` yok sayılır. `renew` ve yeniden yayınlama yalnızca `approved` ilanda çalışır (aksi `409`).
+- **Yaşam döngüsü:** Yeni ilan `pending` başlar (sahibi yönetici ise doğrudan `approved`). İçerik değişince `PUT` ilanı `pending` yapar, `rejectionReason` ve `reviewedAt` temizlenir, `submittedAt` güncellenir. Yalnızca `contact` izinleri kapatılırsa bunların hiçbiri değişmez (reddedilmiş ilan hariç). İstemcinin gönderdiği `moderation`, `publishedAt`, `expiresAt` yok sayılır. `renew` ve yeniden yayınlama yalnızca `approved` ilanda çalışır (aksi `409`).
 - **Karar:** `approve` ilanı yalnızca `pending` iken kabul eder (aksi `409`) ve `publishedAt = şimdi`, `expiresAt = şimdi + 14 gün` yazar. `reject` sebebi kırpıp 5-300 karakter arasında doğrular. Yetkili kendi ilanına karar veremez (`403`). Karar, sahibine bildirimle (metinler [Onay akışı](#onay-akışı) bölümünde) aynı işlemde kaydedilir.
 - **Kaldırma ve şikâyet** uçları yalnızca moderatör ve yöneticiye, **hesap engeli** yalnızca yöneticiye açıktır. Engellenen hesabın anahtarları iptal edilir, ilanları genel listelerde ve detayda (sahibi ve yetkililer dışında) görünmez, SMS kodu gönderilmez.
 - **Kullanıcı engeli** sunucuda süzülür: oturumlu isteklerde `/api/listings`, arama, firma ilanları ve favoriler engellenen kişinin ilanlarını döndürmez. İlan detayı ve `/contact` etkilenmez (engel tek yönlüdür). Hesap silinince iki yöndeki engel kayıtları silinir.
@@ -448,8 +448,9 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - Seçilen fotoğraftaki konum (GPS) ve diğer üst veriler yüklemeden önce silinir; yalnızca JPEG ve PNG yüklenir.
 - Android'de otomatik yedekleme ve cihazdan cihaza aktarım kapalıdır (`allowBackup="false"`, `data_extraction_rules.xml`): şifreli oturum kaydı Keystore anahtarına bağlıdır, başka telefona taşınamaz; yeni telefonda yeniden giriş yapılır.
 - API modunda oturum anahtarı ve hesabın son kopyası güvenli depoda tutulur; çıkışta, hesap silmede ve `401` yanıtında silinir (çıkışta anahtar sunucuda da iptal edilir). iOS Anahtar Zinciri uygulama silinince boşalmadığı için yeni kurulumun ilk açılışında da silinir.
-- Üyelikte aydınlatma metni onayı alınır; hesap uygulama içinden silinebilir.
-- `legal_screen.dart` içindeki metinler **taslaktır**; yayın öncesi bir hukukçuya hazırlatılmalıdır.
+- Aydınlatma metni için onay istenmez; üyelik ve giriş ekranında numara gönderilmeden önce bağlantısı görünür. Üyelik formundaki kutu yalnızca kullanım koşullarını kabul eder. Hesap uygulama içinden silinebilir.
+- Aydınlatma metni tek yerdedir: sunucudaki `/gizlilik` sayfası (`server/site`). Uygulama adresi `API_BASE_URL`'den türetip sayfayı uygulama içi tarayıcıda açar; sayfa yayında değilse ya da örnek veriyle çalışıyorsa bunu söyler (`lib/shared/info_page.dart`).
+- Kullanım koşulları (`lib/features/auth/terms_screen.dart`) **taslaktır**; hukukçu onaylamadan taslak uyarısı kaldırılmaz.
 
 ## SMS sağlayıcı seçimi
 
@@ -475,7 +476,7 @@ Kendi SIM kartı ya da GSM modem ile SMS ağ geçidi kurmak **önerilmez**: 5809
 - **Şahıs mı şirket mi:** İletimerkezi şahsa kendi ad-soyadıyla başlık verir (kimlik, e-Devlet yerleşim belgesi, KEP, e-Devlet BTK e-Kayıt onayı). "Servisçiler Burada" gibi bir marka adı için büyük olasılıkla şirket ya da tescilli marka gerekir. Önce **KEP adresi** ve e-Devlet doğrulaması hazırlanmalı; başlık onayı en uzun adımdır.
 - **SMS metni:** Link koymayın (yabancı rotalarda 1 Nisan 2026'dan beri linkli SMS engellenebiliyor). Kısa tutun; Netgsm OTP kanalı için Türkçe karaktersiz (ş, ğ, ı yok) yazın. iOS'un alan adına bağlı otomatik doldurma biçimi (`@alanadi.com #123456`) bu filtreye takılabilir; seçilen sağlayıcıyla gerçek cihazda ve üç operatörde denenmeli. Uygulamadaki kod alanı iOS'ta zaten `oneTimeCode` ile otomatik doldurmaya hazırdır.
 - **BTK kararının OTP trafiğini kapsayıp kapsamadığı** metinden anlaşılmıyor; sağlayıcıdan "OTP trafiği 1 Nisan 2026 kurallarından etkilenmiyor" diye yazılı teyit alın.
-- **KVKK:** Doğrulama SMS'i kişisel veri işlemesidir (KVKK Kurulu 2025/1072); ticari ileti izni aynı SMS ile alınamaz. Uygulamada aydınlatma metni onayı kayıtta ayrıca alınır.
+- **KVKK:** Doğrulama SMS'i kişisel veri işlemesidir (KVKK Kurulu 2025/1072); ticari ileti izni aynı SMS ile alınamaz. Uygulama, numara gönderilmeden önce aydınlatma metninin bağlantısını gösterir.
 - **App Store incelemesi** (kural 2.1): incelemeci SMS alamaz. Sunucuda yalnızca bir inceleme hesabı için sabit kod tanımlanmalı (yapılandırmayla açılıp kapanır); aksi hâlde uygulama reddedilir. Yalnızca kendi telefon + OTP girişiniz varsa Sign in with Apple zorunlu değildir (kural 4.8); Google/Facebook girişi eklerseniz zorunlu olur.
 
 **Sunucu kontrol listesi (sahte istekle maliyet şişirme saldırısına karşı)**
@@ -541,8 +542,8 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [x] `POST /api/files`: anahtarsız yükleme sınırlarla kabul ediliyor, hiçbir kayda bağlanmayan dosyalar temizleniyor
 - [ ] İlk yönetici: arayüzden yönetici yetkisi verilemez; sunucu kurulumunda `Admin:Phones` ayarına gerçek numara yazılmalı. Demo yöneticisi (0500 000 00 00) gerçek sunucuda bulunmamalıdır
 - [ ] Onay kuyruğunun işleyişi: kim ve ne kadar sürede karar verecek. Yeni ilan gelince yetkiliye bildirim (push) gitmez; kuyruğa yalnızca uygulamadan bakılır
-- [ ] KVKK aydınlatma metni ve kullanım koşulları
-- [ ] Destek e-postası (`destek@example.com` yer tutucudur; alan adında kutu açılınca `destek@serviscilerburada.com` yapılabilir)
+- [ ] KVKK aydınlatma metni ve kullanım koşulları: ikisi de yazıldı, hukukçu onayı bekliyor. Onaydan sonra `terms_screen.dart` içindeki taslak uyarısı kaldırılır
+- [ ] Destek e-postası: kutu açılınca sunucuda `SUPPORT_EMAIL` doldurulur. Uygulama o zamana dek ve varsayılan olarak web destek sayfasını açar; doğrudan e-posta düğmesi istenirse derlemeye `--dart-define=SUPPORT_EMAIL=...` eklenir
 - [ ] Güvenlik bildirim adresi (`SECURITY.md` içindeki `guvenlik@example.com` yer tutucudur; kutu açılınca ya da GitHub "Private vulnerability reporting" etkinleşince güncellenir). Sunucu sertleştirme, yedek ve GitHub depo ayarları maddeleri: [server/README.md](server/README.md#yayın-öncesi-sunucu-ve-depo)
 - [x] Uygulama kimliği ve görünen ad: iOS ve Android `com.serviscilerburada.app`, ad "Servisçiler Burada" (ana ekran etiketi "Servisçiler"). Kimlik bir kez mağazaya yüklenince değiştirilemez; yayınlamadan önce son kez onaylayın. Açılış ekranı ayrıca düşünülmedi
 - [ ] `serviscilerburada.com` için sunucu: API (`api.serviscilerburada.com` gibi), destek e-postası kutusu. API sunucusu kuruldu (18 Aralık 2026). Mağazaların istediği gizlilik, hesap silme ve destek sayfaları hazır; metinler onaylanıp iletişim bilgisi girilince yayına çıkar ([server/README.md](server/README.md#bilgi-sayfaları-gizlilik-hesap-silme-destek))

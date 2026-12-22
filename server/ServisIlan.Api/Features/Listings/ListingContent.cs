@@ -59,8 +59,11 @@ public sealed record ListingContent(
         listing.SearchText = BuildSearchText();
     }
 
-    /// <summary>Varlıktaki içerik bununla aynı mı? (Sıra farkı sayılmaz: ilçeler ve günler küme gibi karşılaştırılır.)</summary>
-    public bool Matches(Listing l) =>
+    /// <summary>
+    /// Varlıktaki içerik bununla aynı mı? Sıra farkı sayılmaz (ilçeler ve günler küme gibi karşılaştırılır); kapatılan iletişim izni de
+    /// sayılmaz: rızayı geri almak ilanı yeniden onaya göndermez. Açılan izin farktır. İstemcideki eşi: ListingInput.keepsApprovalOf.
+    /// </summary>
+    public bool KeepsApprovalOf(Listing l) =>
         l.Title == Title &&
         l.Province == Province &&
         SameSet(l.Districts, Districts) &&
@@ -73,8 +76,8 @@ public sealed record ListingContent(
         l.SalaryMin == SalaryMin &&
         l.SalaryMax == SalaryMax &&
         l.Description == Description &&
-        l.AllowCall == AllowCall &&
-        l.AllowWhatsApp == AllowWhatsApp &&
+        (l.AllowCall || !AllowCall) &&
+        (l.AllowWhatsApp || !AllowWhatsApp) &&
         DetailsCanonical.Canonicalize(l.Details) == DetailsJson;
 
     /// <summary>

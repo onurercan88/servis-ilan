@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_exception.dart';
 import '../../models/models.dart';
@@ -31,9 +29,6 @@ Listing approvedAt(Listing listing, DateTime now, {String? reviewer}) =>
       reviewedAt: () => reviewer == null ? null : now,
       reviewedByName: () => reviewer,
     );
-
-bool _sameContent(ListingInput a, ListingInput b) =>
-    jsonEncode(a.toJson()) == jsonEncode(b.toJson());
 
 class MockListingRepository implements ListingRepository {
   MockListingRepository(this.db);
@@ -154,11 +149,11 @@ class MockListingRepository implements ListingRepository {
       db.announce(result);
       return result;
     }
-    // İçerik değişmediyse onay durumu korunur; reddedilmiş ilan ise değişmese
-    // de yeniden gönderilebilir.
+    // İçerik değişmediyse ya da yalnızca iletişim izni kapatıldıysa onay durumu
+    // korunur; reddedilmiş ilan ise değişmese de yeniden gönderilebilir.
     if (listing.moderation != ModerationStatus.rejected &&
-        _sameContent(listing.content, input)) {
-      return listing;
+        input.keepsApprovalOf(listing.content)) {
+      return db.listings[id] = listing.copyWith(content: input);
     }
     // Düzenleme (ya da yeniden gönderme) ilanı yeniden onaya yollar.
     return db.listings[id] = listing.copyWith(

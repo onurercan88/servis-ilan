@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/validators.dart';
 import '../../models/models.dart';
 import '../../providers/otp_provider.dart';
+import '../../shared/info_page.dart';
 import '../../shared/widgets/common.dart';
 import 'otp_screen.dart';
 import 'phone_field.dart';
@@ -48,7 +49,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _problem = !complete
           ? 'Lütfen eksik alanları tamamlayın.'
           : !_accepted
-          ? 'Devam etmek için KVKK onayını işaretleyin.'
+          ? 'Devam etmek için Kullanım Koşulları’nı kabul edin.'
           : null;
     });
     if (!complete) showFirstFormError(_form.currentContext);
@@ -118,6 +119,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Formun başında: seçilen fotoğraf form gönderilmeden yüklenir.
+                const PrivacyNotice(),
                 ProfileFields(draft: _draft, showErrors: _submitted),
                 const SizedBox(height: AppSpacing.lg),
                 PhoneField(controller: _phone),
@@ -136,21 +139,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     _problem = null;
                   }),
                   title: const Text(
-                    'KVKK Aydınlatma Metni’ni ve Kullanım Koşulları’nı '
-                    'okudum, kabul ediyorum.',
+                    'Kullanım Koşulları’nı okudum, kabul ediyorum.',
                   ),
                 ),
-                Wrap(
-                  children: [
-                    TextButton(
-                      onPressed: () => context.push('/legal/privacy'),
-                      child: const Text('Aydınlatma Metni'),
-                    ),
-                    TextButton(
-                      onPressed: () => context.push('/legal/terms'),
-                      child: const Text('Kullanım Koşulları'),
-                    ),
-                  ],
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => context.push('/legal/terms'),
+                    child: const Text('Kullanım Koşulları'),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_problem != null) FormProblem(_problem!),

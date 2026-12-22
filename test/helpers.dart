@@ -17,6 +17,9 @@ Future<void> Function(String name) snapshot = (_) async {};
 class FakeContactLauncher implements ContactLauncher {
   final opened = <String>[];
 
+  /// Bilgi sayfası yayında mı.
+  var pageOnline = true;
+
   @override
   Future<bool> call(String phone) async {
     opened.add('tel:$phone');
@@ -33,6 +36,12 @@ class FakeContactLauncher implements ContactLauncher {
   Future<bool> email(String address) async {
     opened.add('mailto:$address');
     return true;
+  }
+
+  @override
+  Future<bool> webPage(Uri page) async {
+    if (pageOnline) opened.add('$page');
+    return pageOnline;
   }
 }
 

@@ -13,7 +13,7 @@ namespace ServisIlan.Api.Infrastructure.Maintenance;
 /// <param name="DeletedUserLeftovers">Silinmiş hesaplara ait kalıntı satır sayısı (ilan, favori, kayıtlı arama, engel, bildirim, dosya kaydı;
 /// ayrıca şikâyetçi kimliği silinmiş hesabı gösteren şikâyetlerde kimliğin boşaltılması).</param>
 /// <param name="DeletedUserRows">Silinmiş hesabın kullanıcı satırında yeniden dolmuş kişisel alanları (ad, il, ilçe, telefon, fotoğraf, yetki, son giriş,
-/// aydınlatma onayı) boşaltılan satır sayısı.</param>
+/// koşulların kabul zamanı) boşaltılan satır sayısı.</param>
 public sealed record RetentionReport(
     int SmsLogs,
     int OtpChallenges,

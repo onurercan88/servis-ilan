@@ -292,6 +292,10 @@ public class ListingAbuseLimitTests(TightListingsApiFactory factory) : IClassFix
             Assert.Equal(HttpStatusCode.OK, (await owner.Client.PutJsonAsync(url, body)).StatusCode);
         }
 
+        // Hak bitse de iletişim rızası geri alınabilir.
+        body["contact"] = new { allowCall = false, allowWhatsApp = false };
+        Assert.Equal(HttpStatusCode.OK, (await owner.Client.PutJsonAsync(url, body)).StatusCode);
+
         body["description"] = "Değişiklik 4";
         using var limited = await owner.Client.PutJsonAsync(url, body);
         await limited.ExpectRateLimitedAsync();

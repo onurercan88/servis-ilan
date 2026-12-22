@@ -147,7 +147,7 @@ public sealed class AuthService(
             District = profile.District,
             PhotoUrl = role == UserRole.Company ? null : imageUrl,
             CreatedAt = now,
-            // KVKK aydınlatma onayı üyelik formundaki onay kutusuyla alınır; zamanı kayda geçer.
+            // Kullanım koşulları üyelik formundaki kutuyla kabul edilir; zamanı kayda geçer.
             PrivacyConsentAt = now,
         };
 

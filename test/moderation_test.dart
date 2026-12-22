@@ -547,6 +547,30 @@ void main() {
       expect(await listings.getById(approved.id), isNull);
     });
 
+    test('iletişim iznini kapatmak onayı düşürmez, açmak düşürür', () async {
+      await login(_company);
+      const both = ContactPreference(allowCall: true, allowWhatsApp: true);
+      const callOnly = ContactPreference(allowCall: true);
+      final open = _wanted.copyWith(contact: both);
+      final approved = await approveAsAdmin((await listings.create(open)).id);
+
+      for (final contact in [callOnly, const ContactPreference()]) {
+        final closed = await listings.update(
+          approved.id,
+          open.copyWith(contact: contact),
+        );
+        expect(closed.stateAt(testNow), ListingState.active);
+        expect(closed.content.contact.toJson(), contact.toJson());
+        expect(closed.submittedAt, approved.submittedAt);
+      }
+
+      final reopened = await listings.update(
+        approved.id,
+        open.copyWith(contact: callOnly),
+      );
+      expect(reopened.moderation, ModerationStatus.pending);
+    });
+
     test('reddedilen ilan düzenlenip yeniden gönderilir', () async {
       await login(_driver);
       final rejected = db.listings['l-20']!;

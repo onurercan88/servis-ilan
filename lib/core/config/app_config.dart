@@ -9,11 +9,21 @@ class AppConfig {
       'API_BASE_URL',
       defaultValue: 'https://api.example.com',
     ),
+    this.supportEmail = const String.fromEnvironment('SUPPORT_EMAIL'),
     this.mockLatency = const Duration(milliseconds: 250),
   });
 
   final bool useApi;
   final String apiBaseUrl;
+
+  /// `--dart-define=SUPPORT_EMAIL=...`. Boşsa uygulama e-posta yerine web
+  /// destek sayfasını açar.
+  final String supportEmail;
+
+  /// Sunucudaki bilgi sayfasının adresi (`server/site`); API ile aynı alan
+  /// adındadır. Örnek veride sunucu olmadığından null.
+  Uri? pageUrl(String path) =>
+      useApi ? Uri.parse(apiBaseUrl).resolve(path) : null;
 
   /// Yükleniyor durumlarının görülebilmesi için sahte ağ gecikmesi.
   final Duration mockLatency;
