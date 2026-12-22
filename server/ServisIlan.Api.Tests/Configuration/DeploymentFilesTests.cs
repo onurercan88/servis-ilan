@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using ServisIlan.Api.Infrastructure.Text;
 using ServisIlan.Api.Tests.Demo;
 using Xunit.Sdk;
 
@@ -152,6 +154,120 @@ public class DeploymentFilesTests
         AssertCaught("dosya sayısı 366'dan az", caddyfile, c => c.Replace("roll_keep 400", "roll_keep 100"), AssertAccessLogRollsBySizeAndStaysBounded);
         AssertCaught("saklama süresi kısaldı", caddyfile, c => c.Replace("roll_keep_for 366d", "roll_keep_for 90d"), AssertAccessLogRollsBySizeAndStaysBounded);
         AssertCaught("günlük dosya yok", caddyfile, c => c.Replace("roll_at 00:00", "roll_at 12:00"), AssertAccessLogRollsBySizeAndStaysBounded);
+    }
+
+    // ---- Bilgi sayfaları (server/site): gizlilik, hesap silme, destek ----
+
+    private static readonly string[] InfoPages = ["gizlilik", "hesap-silme", "destek"];
+
+    private static void AssertInfoPagesNeedContactDetails(string caddyfile)
+    {
+        var matcher = Regex.Match(caddyfile, @"@bilgi\s*\{(?<body>(?:[^{}]|\{[^{}]*\})*)\}");
+        Assert.True(matcher.Success, "@bilgi eşleştiricisi yok");
+        var body = matcher.Groups["body"].Value;
+        foreach (var page in InfoPages)
+        {
+            Assert.Matches($@"\bpath\b[^\n]*\s/{page}(\s|$)", body);
+        }
+
+        // İkisi birden dolu olmalı ve istek anında okunmalı: {$...} değeri dosyaya metin olarak sokar, bir tırnak Caddy'yi açılmaz yapar.
+        Assert.Contains("""expression `{env.SUPPORT_EMAIL} != "" && {env.DATA_CONTROLLER} != ""`""", body);
+        Assert.DoesNotMatch(@"\{\$(SUPPORT_EMAIL|DATA_CONTROLLER)", caddyfile);
+        Assert.Matches(@"handle\s+@bilgi\s*\{[^@]*?\{path\}\.html\s+templates\s", caddyfile);
+    }
+
+    private static void AssertInfoPageHasNoFixedContactAndNoScript(string page)
+    {
+        Assert.Contains("mailto:{{env \"SUPPORT_EMAIL\" | html}}", page);
+        Assert.DoesNotMatch(@"[\w.-]+@[\w-]+\.\w+", page);                 // sabit e-posta adresi (yer tutucu dahil)
+        Assert.DoesNotMatch(@"\{\{\s*env\s+""\w+""\s*\}\}", page);         // kaçırılmamış değer
+        Assert.DoesNotMatch(@"(?i)<script|<style|\sstyle=|\son\w+=|https?://", page); // CSP hepsini engeller; dış kaynak yok
+    }
+
+    /// <summary>
+    /// <c>&lt;span data-ayar="Bölüm:Anahtar"&gt;7 gün&lt;/span&gt;</c>: sayfadaki süre ayar dosyasındaki değerle aynı olmalı.
+    /// Bir saklama süresi değişip herkese açık metin eskide kalırsa gizlilik metni yanlış bilgi verir.
+    /// </summary>
+    private static void AssertPeriodsMatchTheSettings(string page, int atLeast)
+    {
+        var periods = Regex.Matches(page, @"data-ayar=""(?<key>[^""]+)"">(?<n>\d+) (?<unit>\w+)</span>");
+        Assert.Equal(Regex.Count(page, "data-ayar=\""), periods.Count);
+        Assert.True(periods.Count >= atLeast, $"yalnızca {periods.Count} süre işaretli");
+
+        foreach (Match period in periods)
+        {
+            var key = period.Groups["key"].Value;
+            var (value, unit) = SettingFor(key);
+            Assert.True(
+                period.Groups["n"].Value == value.ToString() && period.Groups["unit"].Value == unit,
+                $"{key}: sayfada {period.Groups["n"].Value} {period.Groups["unit"].Value}, ayarda {value} {unit}");
+        }
+    }
+
+    private static (int Value, string Unit) SettingFor(string key)
+    {
+        switch (key)
+        {
+            case "sunucu:ilanSuresi":
+                return (ListingRules.Lifetime.Days, "gün");
+            case "caddy:roll_keep_for":
+                return (Number(Read("server", "Caddyfile"), @"roll_keep_for\s+(\d+)d"), "gün");
+            case "yedek:veritabani":
+                // find -mtime +N, N+1 tam günü dolanı siler ve betik günde bir koşar: gerçek üst sınır N+2 gündür.
+                return (Number(Read("server", "yedek.sh"), @"-name 'db-\*\.dump'.*-mtime \+(\d+)") + 2, "gün");
+        }
+
+        using var settings = JsonDocument.Parse(ReadRaw("server", "ServisIlan.Api", "appsettings.json"));
+        var element = settings.RootElement;
+        foreach (var part in key.Split(':'))
+        {
+            Assert.True(element.TryGetProperty(part, out element), $"appsettings.json içinde {key} yok");
+        }
+
+        return (element.GetInt32(), key.EndsWith("Minutes", StringComparison.Ordinal) ? "dakika" : key.EndsWith("Hours", StringComparison.Ordinal) ? "saat" : "gün");
+    }
+
+    private static int Number(string text, string pattern)
+    {
+        var match = Regex.Match(text, pattern);
+        Assert.True(match.Success, $"ayar bulunamadı: {pattern}");
+        return int.Parse(match.Groups[1].Value);
+    }
+
+    [Fact]
+    public void The_information_pages_are_served_only_when_the_contact_details_are_set() =>
+        AssertInfoPagesNeedContactDetails(Read("server", "Caddyfile"));
+
+    [Fact]
+    public void The_information_pages_take_the_contact_details_from_the_environment_and_load_nothing_external() =>
+        Assert.All(InfoPages, page => AssertInfoPageHasNoFixedContactAndNoScript(ReadRaw("server", "site", page + ".html")));
+
+    [Theory]
+    [InlineData("gizlilik", 11)]
+    [InlineData("hesap-silme", 6)]
+    [InlineData("destek", 1)]
+    public void The_periods_on_the_information_pages_match_the_settings(string page, int atLeast) =>
+        AssertPeriodsMatchTheSettings(ReadRaw("server", "site", page + ".html"), atLeast);
+
+    [Fact]
+    public void The_information_page_rules_catch_deliberately_broken_copies()
+    {
+        var caddyfile = Read("server", "Caddyfile");
+        AssertCaught("koşul kalktı", caddyfile, c => Regex.Replace(c, @"\n[ \t]*expression [^\n]+", ""), AssertInfoPagesNeedContactDetails);
+        AssertCaught("yalnızca biri aranıyor", caddyfile, c => c.Replace(" && {env.DATA_CONTROLLER} != \"\"", ""), AssertInfoPagesNeedContactDetails);
+        AssertCaught("değer dosyaya gömülüyor", caddyfile, c => c.Replace("{env.SUPPORT_EMAIL}", "\"{$SUPPORT_EMAIL}\""), AssertInfoPagesNeedContactDetails);
+        AssertCaught("hesap silme sayfası yok", caddyfile, c => c.Replace(" /hesap-silme", ""), AssertInfoPagesNeedContactDetails);
+        AssertCaught("şablon işlenmiyor", caddyfile, c => WithoutLine(c, "templates"), AssertInfoPagesNeedContactDetails);
+
+        var page = ReadRaw("server", "site", "gizlilik.html");
+        AssertCaught("sabit adres", page, p => ReplaceFirst(p, "{{env \"SUPPORT_EMAIL\" | html}}</a>", "destek@example.com</a>"), AssertInfoPageHasNoFixedContactAndNoScript);
+        AssertCaught("kaçırılmamış değer", page, p => p.Replace("\"DATA_CONTROLLER\" | html", "\"DATA_CONTROLLER\""), AssertInfoPageHasNoFixedContactAndNoScript);
+        AssertCaught("dış betik", page, p => p.Replace("</main>", "<script src=\"/x.js\"></script></main>"), AssertInfoPageHasNoFixedContactAndNoScript);
+
+        AssertCaught("süre eski", page, p => p.Replace(">120 gün<", ">90 gün<"), p => AssertPeriodsMatchTheSettings(p, 11));
+        AssertCaught("birim yanlış", page, p => p.Replace(">2 saat<", ">2 gün<"), p => AssertPeriodsMatchTheSettings(p, 11));
+        AssertCaught("yedek süresi eksik", page, p => p.Replace(">32 gün<", ">30 gün<"), p => AssertPeriodsMatchTheSettings(p, 11));
+        AssertCaught("işaret kalktı", page, p => ReplaceFirst(p, " data-ayar=\"Retention:AuditLogDays\"", ""), p => AssertPeriodsMatchTheSettings(p, 11));
     }
 
     // ---- CI'daki "caddy adapt" denetimleri Caddyfile ile aynı değerleri TAM eşlemeli ----

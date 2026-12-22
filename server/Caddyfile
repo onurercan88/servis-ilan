@@ -35,6 +35,23 @@
 		-Server
 	}
 
+	# Herkese açık bilgi sayfaları (site/): mağazaların istediği gizlilik, hesap silme ve destek adresleri.
+	# İletişim adresi ya da veri sorumlusu boşsa HİÇBİRİ yayınlanmaz (404). Değerler {env.*} ile istek anında okunur; {$...} ile
+	# yazılmamalı: o değer bu dosyaya metin olarak girer ve içindeki bir tırnak Caddy'yi (API'yle birlikte) açılmaz hâle getirir.
+	@bilgi {
+		method GET HEAD
+		path /gizlilik /hesap-silme /destek /bilgi.css
+		expression `{env.SUPPORT_EMAIL} != "" && {env.DATA_CONTROLLER} != ""`
+	}
+	handle @bilgi {
+		root * /srv/site
+		try_files {path} {path}.html
+		templates
+		header Content-Security-Policy "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Cache-Control "public, max-age=3600"
+		file_server
+	}
+
 	# Gerçek istemci adresi: Caddy gelen X-Forwarded-For'u güvenmediği için yeniden yazar (istemci sahteleyemez);
 	# API yalnızca Proxy:KnownNetworks içindeki bu vekilden gelen başlığa güvenir.
 	handle {

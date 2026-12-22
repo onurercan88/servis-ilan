@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gizlilik Politikası ve KVKK Aydınlatma Metni | Servisçiler Burada</title>
+  <meta name="description" content="Servisçiler Burada uygulamasının hangi kişisel verileri, neden ve ne kadar süreyle işlediği.">
+  <link rel="stylesheet" href="/bilgi.css">
+</head>
+<body>
+<div class="sayfa">
+  <header class="ust">
+    <span class="ad">Servisçiler Burada</span>
+    <nav aria-label="Bilgi sayfaları">
+      <a href="/gizlilik" aria-current="page">Gizlilik</a>
+      <a href="/hesap-silme">Hesap silme</a>
+      <a href="/destek">Destek</a>
+    </nav>
+  </header>
+
+  {{/*
+    data-ayar taşıyan süreler ayar dosyalarıyla karşılaştırılır (DeploymentFilesTests): ayar değişirse metin de değişmeli.
+    Metnin geri kalanı kodun yaptığını anlatır; veri işleyen bir davranış değişirse burayı da güncelleyin.
+  */}}
+  <main>
+    <h1>Gizlilik Politikası ve KVKK Aydınlatma Metni</h1>
+    <p class="tarih">Son güncelleme: 22 Aralık 2026</p>
+
+    <div class="kart ozet">
+      <ul>
+        <li>Telefon numaranız ilanda yazmaz. Yalnızca ilan verirken arama ya da WhatsApp iznini açarsanız, giriş yapmış üyeler düğmeye dokunarak görebilir.</li>
+        <li>Uygulamada reklam, analiz ya da konum izleme aracı yoktur.</li>
+        <li>Hesabınızı uygulamadan hemen, uygulama olmadan da <a href="/hesap-silme">e-postayla</a> sildirebilirsiniz.</li>
+      </ul>
+    </div>
+
+    <h2>Veri sorumlusu</h2>
+    <p>Bu metin 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında hazırlanmıştır.</p>
+    <p>Servisçiler Burada uygulamasında işlenen kişisel verilerin sorumlusu: <strong>{{env "DATA_CONTROLLER" | html}}</strong></p>
+    <p>E-posta: <a href="mailto:{{env "SUPPORT_EMAIL" | html}}">{{env "SUPPORT_EMAIL" | html}}</a></p>
+
+    <h2>Hangi verileri, neden ve ne kadar süreyle işliyoruz</h2>
+    <p>Verileri uygulamadaki formlara yazdıklarınızdan, uygulamayı kullanırken sunucuda kendiliğinden oluşan kayıtlardan ve bize yazdığınız e-postalardan, elektronik ortamda topluyoruz.</p>
+
+    <section class="kart">
+      <h3>Üyelik ve profil</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Telefon numarası, ad soyad, il, ilçe, hesap türü; üyelik, son giriş ve aydınlatma metnini onaylama zamanı. Firmada firma adı ve isteğe bağlı logo. Şoförde ehliyet sınıfı, SRC ve psikoteknik belgesi olup olmadığı, deneyim ve varsa aracın tipi, kapasitesi, model yılı. Hosteste çalışmak istediği ilçeler, deneyim, çalışma saatleri ve isteğe bağlı fotoğraf.</dd>
+        <dt>Amaç</dt>
+        <dd>Hesabınızı açmak, girişinizi sağlamak ve profilinizi oluşturmak.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Üyelik sözleşmesinin kurulması ve yerine getirilmesi (KVKK m. 5/2-c).</dd>
+        <dt>Süre</dt>
+        <dd>Hesabınızı silene kadar.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>SMS ile doğrulama</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Kod istenen telefon numarası, kodun özeti (kodun kendisi değil, ondan üretilen ve kodu göstermeyen bir değer), IP adresi, isteğin zamanı ve sonucu. Üye olmasanız da numaranız giriş ya da üyelik ekranına yazılırsa bu kayıt oluşur.</dd>
+        <dt>Amaç</dt>
+        <dd>Numaranın size ait olduğunu doğrulamak ve SMS’lerin kötüye kullanılmasını önlemek.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Üyelik ve giriş için sözleşmenin kurulması ve yerine getirilmesi (m. 5/2-c); üye olmayan numaralar ve kötüye kullanımın önlenmesi için meşru menfaatimiz (m. 5/2-f).</dd>
+        <dt>Süre</dt>
+        <dd>Kod <span data-ayar="Auth:OtpTtlMinutes">5 dakika</span> geçerlidir ve kaydı yaklaşık 1 gün sonra silinir. Numaranın özetini ve IP adresini tutan gönderim kaydı <span data-ayar="Abuse:Sms:LogRetentionDays">7 gün</span> sonra silinir.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>İlanlar</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>İlana yazdığınız bilgiler (güzergâh, il ve ilçeler, çalışma günleri ve saatleri, ücret, açıklama, türüne göre araç ya da mesleki bilgiler), ilanda görünen adınız ve görseliniz, inceleme sonucu.</dd>
+        <dt>Amaç</dt>
+        <dd>İlanınızı incelemek, yayımlamak, aramalarda göstermek ve süresi dolunca yeniden yayımlayabilmenizi sağlamak.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Üyelik sözleşmesinin yerine getirilmesi (m. 5/2-c).</dd>
+        <dt>Süre</dt>
+        <dd>İlan onaydan sonra <span data-ayar="sunucu:ilanSuresi">14 gün</span> yayında kalır. Süresi dolan ya da yayından kaldırdığınız ilan listelerden ve aramadan kalkar ama silinmez; favorisine ekleyenler ve ilanın adresini bilenler, telefon numaranız olmadan, görmeye devam eder. Tamamen kaldırmak için ilanı silin. İlan, siz onu ya da hesabınızı silene kadar saklanır.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>Telefon numaranızın üyelere gösterilmesi</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Telefon numaranız ve ilanda verdiğiniz arama, WhatsApp izinleri.</dd>
+        <dt>Amaç</dt>
+        <dd>İlgilenen üyelerin size ulaşabilmesi.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Açık rızanız (m. 5/1). İki izin de kapalı gelir ve her ilan için ayrı verilir.</dd>
+        <dt>Süre</dt>
+        <dd>İlan yayındayken ve izin açıkken. İzni ilanı düzenleyip kapatarak istediğiniz an geri alabilirsiniz: numaranız hemen gizlenir, ilan da yeniden incelenir ve onaylanana kadar yayında görünmez. Numaranızı daha önce almış kişilerdeki kopyayı silemeyiz.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>Favoriler, arama alarmları, engeller, bildirimler ve şikâyetler</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Favori ilanlarınız, kaydettiğiniz aramalar, engellediğiniz kişiler, uygulama içi bildirimleriniz, gönderdiğiniz şikâyetin nedeni ve notu.</dd>
+        <dt>Amaç</dt>
+        <dd>Bu özellikleri çalıştırmak ve bildirilen ilanları incelemek.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Üyelik sözleşmesinin yerine getirilmesi (m. 5/2-c); güvenli bir ilan ortamı sağlamadaki meşru menfaatimiz (m. 5/2-f).</dd>
+        <dt>Süre</dt>
+        <dd>Siz kaldırana ya da hesabınızı silene kadar. Bildirimler yaklaşık <span data-ayar="Notifications:RetentionDays">120 gün</span> sonra silinir. Şikâyetler, ilgili ilan durdukça saklanır; hesabınızı silerseniz kimliğiniz şikâyetten çıkarılır, notu da şikâyet kapandıktan (kapanmadıysa açıldıktan) <span data-ayar="Retention:ReportNoteDays">90 gün</span> sonra silinir.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>Fotoğraf ve logo</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Seçtiğiniz görsel ve yükleme sırasındaki IP adresi. Konum gibi gizli fotoğraf bilgileri yüklemeden önce silinir.</dd>
+        <dt>Amaç</dt>
+        <dd>Görseli profilinizde ve ilanlarınızda göstermek, kötüye kullanımı önlemek.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Üyelik sözleşmesinin yerine getirilmesi (m. 5/2-c); kötüye kullanımı önlemedeki meşru menfaatimiz (m. 5/2-f).</dd>
+        <dt>Süre</dt>
+        <dd>Siz değiştirene, kaldırana ya da hesabınızı silene kadar. Görsel, seçtiğiniz anda yüklenir; üyeliği tamamlamazsanız yaklaşık <span data-ayar="Uploads:UnattachedMaxAgeHours">2 saat</span> sonra silinir.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>Destek ve silme talepleri</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Bize yazarsanız e-posta adresiniz, yazdıklarınız ve verdiğiniz telefon numarası.</dd>
+        <dt>Amaç</dt>
+        <dd>Size yanıt vermek, hesap silmede numaranın size ait olduğunu doğrulamak ve talebin yerine getirildiğini gösterebilmek.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>Hukuki yükümlülük (m. 5/2-ç) ve sorunuzu yanıtlamadaki meşru menfaatimiz (m. 5/2-f).</dd>
+        <dt>Süre</dt>
+        <dd>Yazışma, talebiniz sonuçlandıktan sonra en çok 1 yıl.</dd>
+      </dl>
+    </section>
+
+    <section class="kart">
+      <h3>Oturum, güvenlik kayıtları ve yedekler</h3>
+      <dl>
+        <dt>Veriler</dt>
+        <dd>Oturum anahtarınızın özeti. Sunucumuza gelen her isteğin (üye olmadan ilanlara bakmanız ve bu sayfaları açmanız dahil) zamanı, IP adresi, istenen adres ve uygulama ya da tarayıcı bilgisi. İşlem kayıtları (hesap silme, herkese görünen adın değişmesi, ilan reddi gibi). Kötüye kullanımı önleyen sayaçlar (numaranızın özeti ya da IP adresiyle). Yedekler: bu sayfadaki verilerin günlük kopyası.</dd>
+        <dt>Amaç</dt>
+        <dd>Oturumunuzu açık tutmak, hizmetin güvenliğini sağlamak, hataları bulmak, veri kaybını önlemek ve yasal yükümlülükleri yerine getirmek.</dd>
+        <dt>Hukuki sebep</dt>
+        <dd>
+          <ul>
+            <li>Oturum: üyelik sözleşmesinin yerine getirilmesi (m. 5/2-c).</li>
+            <li>Erişim kayıtları: hukuki yükümlülük (m. 5/2-ç; 5651 sayılı Kanun) ve hizmet güvenliğindeki meşru menfaatimiz (m. 5/2-f).</li>
+            <li>İşlem kayıtları, sayaçlar, hata günlükleri ve yedekler: hizmet güvenliğindeki meşru menfaatimiz (m. 5/2-f).</li>
+          </ul>
+        </dd>
+        <dt>Süre</dt>
+        <dd>
+          <ul>
+            <li>Oturum: kullanılmazsa <span data-ayar="Auth:TokenDays">90 gün</span>, kullanılsa da en çok <span data-ayar="Auth:TokenMaxAgeDays">365 gün</span>; kaydı bittikten 30 gün sonra silinir.</li>
+            <li>Erişim kayıtları (IP adresi): en çok yaklaşık <span data-ayar="caddy:roll_keep_for">366 gün</span>.</li>
+            <li>İşlem kayıtları: <span data-ayar="Retention:AuditLogDays">365 gün</span>.</li>
+            <li>Sayaçlar: yaklaşık 1 gün. Aynı ilanın yeniden şikâyet edilmesini önleyen iz: yaklaşık 31 gün.</li>
+            <li>Yedekler: silinen bir veri yedeklerde yaklaşık 1 ay (olağan durumda en çok <span data-ayar="yedek:veritabani">32 gün</span>) daha bulunur. Erişim kayıtlarının yedeği yaklaşık 1 hafta daha saklanır.</li>
+            <li>Teknik hata günlükleri: IP adresi, seyrek olarak telefon numarası içerebilir. Süreyle değil boyutla sınırlıdır; dolunca en eskisi silinir.</li>
+          </ul>
+        </dd>
+      </dl>
+    </section>
+
+    <h2>Verilerinizi kimler görür</h2>
+    <ul>
+      <li><strong>Herkes, üye olmayanlar da:</strong> onaylanan ilanlarınız (süresi dolan ya da yayından kaldırdığınız ilan listelerde çıkmaz ama adresinden açılabilir), firma sayfanız, logonuz ya da profil fotoğrafınız. Kişisel hesaplarda soyadınızın yalnızca baş harfi görünür (“Ayşe D.” gibi); profile tek sözcük yazdıysanız o sözcük olduğu gibi görünür.</li>
+      <li><strong>Giriş yapmış üyeler:</strong> ilanda izin verdiyseniz telefon numaranız.</li>
+      <li><strong>Yetkililerimiz:</strong> moderatörler ilanları ve şikâyetleri inceler; şikâyet edenin kim olduğu onlara gösterilmez. Yöneticiler hesap bilgilerinizi ve telefon numaranızı görebilir.</li>
+    </ul>
+
+    <h2>Verilerinizi kimlere aktarıyoruz</h2>
+    <ul>
+      <li><strong>SMS sağlayıcısı (Verimor):</strong> doğrulama SMS’ini göndermek için telefon numaranız ve kod.</li>
+      <li><strong>Sunucu barındırma sağlayıcısı:</strong> veriler Türkiye’deki bir sunucuda tutulur; sağlayıcı bu sunucunun altyapısını işletir.</li>
+      <li><strong>WhatsApp:</strong> ilanınızda WhatsApp iznini açtıysanız ve bir üye “WhatsApp” düğmesine dokunursa, numaranız ve ilan başlığınız o üyenin telefonunda WhatsApp’a iletilir. WhatsApp yurt dışında bulunan bir şirkettir; bu verileri kendi koşullarına göre ve yurt dışında işleyebilir. İstemiyorsanız WhatsApp iznini kapalı bırakın.</li>
+      <li><strong>E-posta hizmeti sağlayıcımız:</strong> bize yazdığınız e-postalar.</li>
+      <li><strong>Yetkili kurumlar:</strong> yasal olarak zorunlu olduğumuzda, istenen bilgiyle sınırlı olarak.</li>
+    </ul>
+    <p>Bunların dışında kimseye aktarmıyoruz.</p>
+
+    <h2>Telefonunuzda saklananlar ve izinler</h2>
+    <p>Oturum anahtarınız ve profilinizin bir kopyası telefonunuzun güvenli deposunda tutulur; çıkış yapınca ya da hesabınızı silince silinir. iPhone’da uygulamayı kaldırmak bu kopyayı silmeyebilir; önce çıkış yapın. Tema, seçili şehir ve bildirim tercihleriniz de telefonda durur.</p>
+    <p>Uygulama konumunuza ve rehberinize erişmez, kamerayı açmaz. Yalnızca galeriden sizin seçtiğiniz görseli alır.</p>
+
+    <h2>Nasıl koruyoruz</h2>
+    <ul>
+      <li>Uygulama ile sunucu arasındaki bağlantı şifrelidir (HTTPS).</li>
+      <li>Doğrulama kodları ve oturum anahtarları açık hâlde değil, özet olarak saklanır.</li>
+      <li>Veritabanı internete açık değildir; yedeklere yalnızca sunucu yöneticisi erişir.</li>
+    </ul>
+
+    <h2 id="silme">Verilerinizi silme</h2>
+    <p>Hesabınızı uygulamadan istediğiniz an silebilirsiniz. Uygulama yüklü değilse ya da giriş yapamıyorsanız e-postayla talep edebilirsiniz. Neyin hemen silindiğini, neyin ne kadar kaldığını <a href="/hesap-silme">hesap silme sayfasında</a> anlattık.</p>
+
+    <h2>Haklarınız</h2>
+    <p>KVKK’nın 11. maddesinde sayılan haklara sahipsiniz; örneğin verilerinizin işlenip işlenmediğini ve kimlere aktarıldığını öğrenebilir, düzeltilmesini ya da silinmesini isteyebilirsiniz.</p>
+    <p>Başvurunuzu yukarıdaki veri sorumlusunun adresine yazılı olarak ya da güvenli elektronik imzalı veya mobil imzalı belgeyle e-posta adresimize iletebilirsiniz. Yukarıda kayıtlı elektronik posta (KEP) adresimiz yazıyorsa onu da kullanabilirsiniz. Hesabınızı sildirmek ya da soru sormak için imza gerekmez; e-posta yeter. Başvurunuzu bize ulaştığı günden başlayarak en geç 30 gün içinde ücretsiz sonuçlandırırız.</p>
+    <p>Başvurunuz reddedilirse, yanıtımızı yetersiz bulursanız ya da 30 gün içinde yanıt alamazsanız Kişisel Verileri Koruma Kurulu’na şikâyette bulunabilirsiniz. Süre, yanıtı öğrendiğiniz günden başlayarak 30, her durumda başvurunuzdan başlayarak 60 gündür.</p>
+
+    <h2>Değişiklikler</h2>
+    <p>Bu metni değiştirdiğimizde yeni hâlini bu sayfada, üstteki tarihi güncelleyerek yayımlarız. Verilerinizi yeni bir amaçla kullanacaksak bunu yapmadan önce sizi ayrıca bilgilendiririz.</p>
+  </main>
+
+  <footer>Servisçiler Burada</footer>
+</div>
+</body>
+</html>
