@@ -14,7 +14,7 @@ Bu bölüm bilerek en başta. Aşağıdaki her şey için "denendi" yalnızca bu
 | `docker compose config` (sözdizimi, zorunlu değişkenler) | Denendi |
 | Production yapılandırma doğrulaması (açılışta seçenek denetimi) | Denendi: compose ortam değişkenleriyle seçenekler doğrulamadan geçti; veritabanı olmadığı için sonrasında durdu |
 | Docker imajı derlemesi ve Production ayarlarıyla açılış | Denendi: CI'ın `docker` işinde imaj derlendi, kapsayıcı root olmayan kullanıcıyla açıldı ve sağlık denetiminden geçti |
-| `docker compose up` ve Caddy | Denendi: CI'ın `docker` işinde `localhost` için, Caddy'nin kendi sertifikasıyla. Gerçek alan adı ve Let's Encrypt **denenmedi** |
+| `docker compose up` ve Caddy | Denendi: CI'ın `docker` işinde `localhost` için, Caddy'nin kendi sertifikasıyla. Gerçek alan adı ve Let's Encrypt sertifikası 18 Aralık 2026'da canlı sunucuda çalıştı |
 | Gerçek Verimor SMS gönderimi | **Denenmedi** (onay 14 Aralık 2026'da geldi; gönderici sahte HTTP yanıtlarıyla test edildi). Denemek için aşağıda "Bilgisayardan gerçek SMS denemesi" |
 | Gerçek cihaz (iOS/Android) ile sunucu | **Denenmedi** |
 | `yedek.sh` ve geri yükleme | Denendi: CI'ın `docker` işinde, hacimler silinip yedekten geri yüklenerek. Betiğin sonradan eklenen hata davranışı (`.yarim` dosyaları, doğrulama, budama sırası, disk uyarısı) yalnızca sahte `docker` komutlarıyla denendi; gerçek compose ile CI'da henüz koşmadı |
@@ -392,7 +392,7 @@ Yerelde (imaj çekilebilen bir makinede) denemek için: `cp .env.example .env`, 
 
 ## OVH VPS kurulumu (adım adım)
 
-Örnek alan adı `api.serviscilerburada.com`. **Bu adımlar yazıldı ama bir VPS'te çalıştırılıp doğrulanmadı;** ilk kurulumda her adımın çıktısını kontrol edin.
+Örnek alan adı `api.serviscilerburada.com`. Kurulum 18 Aralık 2026'da başka bir sağlayıcının Ubuntu 24.04 VPS'inde yapıldı; OVH'ye özgü adımlar denenmedi. Her adımın çıktısını kontrol edin.
 Adımlar başka sağlayıcının Ubuntu 24.04 VPS'inde de aynıdır. Sunucu ya da yedekler yurt dışındaysa KVKK'nın yurt dışı aktarım yükümlülükleri doğar.
 
 1. **VPS:** OVH'de Ubuntu 24.04 LTS bir VPS alın (en az 2 vCPU / 4 GB RAM / 40 GB disk yeterli başlangıçtır). OVH panelinde güvenlik duvarı varsa 22, 80, 443 (TCP) ve 443 (UDP, HTTP/3) açık olsun.
@@ -419,6 +419,31 @@ Adımlar başka sağlayıcının Ubuntu 24.04 VPS'inde de aynıdır. Sunucu ya d
     `sent`: sağlayıcı kabul etti (teslim edildiği anlamına gelmez); `failed`: sağlayıcı hatası; `blocked`: bir sınıra takıldı; `suppressed`: engelli numara. Hiç satır yoksa istek SMS aşamasına gelmemiştir (8. adımı kontrol edin).
 
 Yedekleme ve izleme (sonraki bölümler) ilk gün kurulmalıdır.
+
+### Bilgi sayfaları (gizlilik, hesap silme, destek)
+
+Mağazaların istediği üç adresi Caddy, `site/` klasöründen API alan adında sunar: `/gizlilik`, `/hesap-silme`, `/destek`. İletişim adresi ve veri sorumlusu depoda değil `.env` dosyasındadır.
+İkisinden biri boşken üç sayfa da 404 döner; **ikisi dolunca yayına çıkar**.
+
+1. `site/` içindeki metinleri okuyun ve bir hukukçuya gösterin. Kodun yaptığına göre yazıldılar; hukuki sebepler ve başvuru yolu hukuki görüş değildir. Yayından önce şunlar da doğru olmalı:
+   - `SMS_PROVIDER=verimor` açık (metin SMS'lerin Verimor'la gönderildiğini söyler) ve uygulamadaki aydınlatma metni ile kullanım koşullarının taslak uyarısı kalkmış.
+   - Destek yazışmaları sonuçlandıktan en çok 1 yıl sonra siliniyor (metindeki söz; başka bir süre seçerseniz `gizlilik.html` ve `hesap-silme.html` içinde değiştirin). Posta kutusunun sağlayıcısı yurt dışındaysa metne yazın.
+   - Apple, verinin gittiği sağlayıcıların eş düzeyde koruma sağladığının yazılmasını ister. Verimor ve barındırma sözleşmesinde bunu doğrulayınca aktarım listesinin altına ekleyin: "Bu sağlayıcılar verilerinizi yalnızca bize hizmet vermek için kullanır ve en az bu metindeki düzeyde korur."
+2. `.env` dosyasına şu iki satırı yazın (yoksa ekleyin; her biri dosyada **bir kez** geçsin): `SUPPORT_EMAIL=...` ve `DATA_CONTROLLER='Ad Soyad ya da unvan, açık adres'` (KEP adresiniz varsa sonuna ekleyin). İkinci değer tek satırda ve tek tırnak içinde olmalı; içinde kesme işareti gerekiyorsa `'` yerine `’` yazın, yoksa `.env` okunamaz ve yedek dahil bütün `docker compose` komutları durur.
+   Sonra `docker compose config --quiet && docker compose up -d caddy` çalıştırın, üç adresi açın ve `/gizlilik` sayfasında ad ile adresin eksiksiz göründüğünü denetleyin.
+3. Adresleri girin: App Store Connect'te gizlilik (`/gizlilik`) ve destek (`/destek`); Play Console'da gizlilik (`/gizlilik`) ve Veri güvenliği formunda hesap silme (`/hesap-silme`).
+
+Sayfada `data-ayar` ile işaretli süreler ayar dosyalarıyla testte karşılaştırılır; ayar değişirse metni de değiştirin. Şunlar değişirse metni elle güncelleyin: yedekleri ya da erişim kayıtlarını sunucu dışına kopyalamak, sağlayıcının anlık görüntüsünü (snapshot) açmak, SMS, e-posta ya da barındırma sağlayıcısını değiştirmek, uygulamaya veri toplayan bir paket eklemek.
+
+**E-postayla gelen silme talebi** (Google Play, uygulamayı yeniden yüklemeden talep edilebilmesini ister). Talep size ulaştığı günden başlayarak en geç 30 gün içinde sonuçlanmalı:
+
+1. Doğrulayın: hesaptaki numarayı **siz arayın**; e-postadaki başka bir numarayı aramayın. Numara artık talep sahibinde değilse hesaptaki bilgilerden en az üçünü sorun; en az biri ilanlarında görünmeyen bir bilgi olsun (tam soyadı, üyelik ayı gibi).
+2. Uygulama telefonunda yüklüyse oradan hemen silebileceğini yazabilirsiniz, ama uygulamayı yeniden yüklemesini ya da giriş yapmasını şart koşmayın. Doğrulanan talebi siz tamamlayın.
+3. Hesabı engelleyin. Uygulamada engelleme yalnızca ilan detay sayfasındadır; hesabın ilanı yoksa `server/` klasöründe şu komut aynı işi yapar. Tek satır dönmeli ve ad, talep sahibinin adı olmalı; hiç satır dönmezse durun (numara yanlış, hesap zaten engelli ya da yönetici hesabı):
+   ```
+   docker compose exec -T postgres psql -U servis servis_ilan -c "UPDATE users SET status = 'blocked', staff_role = 'none' WHERE phone = '5XXXXXXXXX' AND status = 'active' AND staff_role <> 'admin' RETURNING full_name, province, created_at"
+   ```
+4. ["Engelli kullanıcının verisini silme"](#engelli-kullanıcının-verisini-silme-kvkk-silme-talebi) bloğunu çalıştırın ve sonucu talep sahibine **e-postayla** bildirin.
 
 ### Sunucu sertleştirme (3. adım)
 
@@ -531,6 +556,7 @@ docker compose up -d --build
 Yedekleme ile ilgili diğer notlar:
 
 - **Yedekleri VPS dışına** kopyalayın ve kopyayı **şifreleyin**; yedek telefon numaraları taşır. Başka bir sunucu ya da şifreli nesne depolama olabilir. **Herkese açık bir depoya (bu GitHub deposu dahil) yedek, `.env` ya da döküm koymayın.** Parolayı yedekle aynı yerde saklamayın. Örnek: `gpg --symmetric --cipher-algo AES256 db-2026-01-01-0315.dump` (`.gpg` dosyası üretir). VPS yedek özelliğini de açın.
+  Bunları yapmadan önce `site/gizlilik.html` ve `site/hesap-silme.html` içindeki yedek süresini ve verinin tutulduğu yeri güncelleyin; dışarıdaki kopyaları da aynı sürede silin.
 - Geri yükleme provası yapılmadıkça yedek sayılmaz: ilk haftada bir test sunucusunda deneyin.
 - `.env` (sırlar) ve Caddy sertifika hacmi ayrıca saklanmalıdır.
 - Geri yükleme erişim kayıtlarını kapsamaz. Sunucu kaybında son `caddy_logs-*.tgz` dosyasını `/var/backups/servis` **dışında** bir yıl saklayın (o klasörde erişim kayıtları arşivleri 7 günden sonra silinir); kayıtları boyut tavanıyla döndüğü için yoğun günlerde 366 günden önce silinebilir ("Güncelleme, geri alma ve günlükler").
@@ -543,7 +569,7 @@ git rev-parse --short HEAD                        # geri almak gerekirse bu kodu
 sudo server/yedek.sh                              # güncellemeden önce yedek (hata verirse DURUN)
 git checkout main && git fetch origin
 git log --oneline HEAD..origin/main               # gelecek değişiklikleri okuyun
-git diff --stat HEAD..origin/main                 # özellikle Dockerfile, docker-compose.yml, Caddyfile, yedek.sh ve .github
+git diff --stat HEAD..origin/main                 # özellikle Dockerfile, docker-compose.yml, Caddyfile, yedek.sh, .github ve site/ (site/ metinleri merge ile hemen yayına girer)
 git merge --ff-only origin/main                   # yalnızca okuduğunuz değişiklikleri alır
 cd server
 docker compose pull postgres caddy                # postgres ve caddy imajlarının yeni yama sürümleri
@@ -563,7 +589,7 @@ docker compose ps                                 # sağlık durumu
 - **Geri alma:** `git checkout <not ettiğiniz kod> && docker compose up -d --build && docker compose up -d --force-recreate caddy`. Migration'lar yalnızca ileriye gider: şema değiştiyse güncellemeden önce aldığınız yedeği de yukarıdaki adımlarla geri yükleyin. Sonra `git checkout main` ile ana dala dönmeyi unutmayın.
 - **Erişim kayıtları** `caddy_logs` birimindedir (`docker compose exec caddy tail -n 20 /var/log/caddy/access.log`): her gün yeni dosya, NORMAL trafikte 366 gün saklanır; yoğun bir günde ya da saldırıda en eski dosyalar daha erken silinir (aşağıdaki "Disk tavanı"; asıl güvence kayıtların sunucu dışına aylık kopyalanmasıdır). Arama parametreleri (`query`, `q`) `REDACTED` yazılır; kullanıcı araması ad ya da telefon taşıdığı için bu süzgeci kaldırmayın.
   Süre, 5651'in yer sağlayıcıdan istediği en az 1 yıla göre seçildi; yönetmeliğin ayrıca istediği bütünlük değeri ve zaman damgası **yapılmıyor** (avukatla netleştirin). Kayıtlar IP adresi içerir: gizlilik metninde belirtin.
-  **Disk tavanı:** her dosya en çok 25 MiB'a kadar büyür (`roll_size`) ve en çok 400 dosya tutulur (`roll_keep`); ikisinin çarpımı (sıkıştırılmamış üst sınır) 10 GiB'dır, döndürülmüş dosyalar gzip'lendiği için gerçek kullanım çok altındadır. Bedeli: günde ~25 MiB'tan fazla kayıt üreten (kabaca 25-30 bin isteği aşan) bir trafikte ya da bir saldırı sırasında dosyalar boyutla da döner ve en eskiler 366 günden önce silinir. O hâlde 5651 saklama süresini yalnızca bu birimle güvence altına alamazsınız: trafik büyürken kayıtları (ör. aylık `caddy_logs` arşivini) sunucu dışına alın ve avukatla netleştirin.
+  **Disk tavanı:** her dosya en çok 25 MiB'a kadar büyür (`roll_size`) ve en çok 400 dosya tutulur (`roll_keep`); ikisinin çarpımı (sıkıştırılmamış üst sınır) 10 GiB'dır, döndürülmüş dosyalar gzip'lendiği için gerçek kullanım çok altındadır. Bedeli: günde ~25 MiB'tan fazla kayıt üreten (kabaca 25-30 bin isteği aşan) bir trafikte ya da bir saldırı sırasında dosyalar boyutla da döner ve en eskiler 366 günden önce silinir. O hâlde 5651 saklama süresini yalnızca bu birimle güvence altına alamazsınız: trafik büyürken kayıtları (ör. aylık `caddy_logs` arşivini) sunucu dışına alın ve avukatla netleştirin; bilgi sayfalarındaki erişim kaydı süresini de buna göre güncelleyin.
   Caddy ayrıca başlık okuma 10 sn, gövde okuma 60 sn, yanıt yazma 60 sn, boşta bekleme 2 dk zaman aşımları ve 16 KiB başlık sınırı uygular (yavaş bağlantılarla bağlantı tüketmeyi ve şişirilmiş başlıkla kayıt/bellek şişirmeyi azaltır); yükleme ucu bu sürelere sığar (görsel en çok 5 MB). Gerçek mobil ağda gövde 60 sn'yi aşarsa `Caddyfile`'daki `read_body` değerini artırın. `write` de aynı biçimde sınırlar: yanıtın TAMAMININ yazılma süresidir (HTTP/2'de akış başına), yani zayıf bir mobil ağda 5 MB'a yakın bir görselin indirilmesi 60 sn'yi aşarsa bağlantı kesilir; kesik görsel indirmesi bildirilirse `write` değerini de artırın. Bu süreleri ya da başlık sınırını değiştirirseniz `.github/workflows/server.yml` içindeki `caddy adapt` denetim değerlerini de aynı değere getirin (`DeploymentFilesTests` Caddyfile ile iş akışını karşılaştırır).
 - API günlükleri JSON-file ile döner ve kalıcı değildir. Önemli Warning'ler: SMS tavan aşımı, devre kesici açıldı, sağlayıcı hatası, yönetici/moderatör numarasında doğrulama kilidi (kod tahmini şüphesi), açılışta `Auth:ReviewAccounts` dolu uyarısı; Error: `Sms:Provider=console` ve inceleme hesabı yok ("kimse giriş yapamaz").
 - Disk: `docker system df`, `df -h`; eski imajlar için `docker image prune`. **Hacimleri silen** `docker compose down -v` komutunu üretimde ASLA çalıştırmayın.
@@ -637,8 +663,8 @@ Ardından `.env`'de `ADMIN_PHONE`'u düzeltin ve `docker compose up -d api` ile 
 
 ### Engelli kullanıcının verisini silme (KVKK silme talebi)
 
-Engelli bir kullanıcı oturum açamaz ve silme ucunu çağıramaz; yönetici de onun adına silemez. Tercih edilen yol: yönetici ekranından engeli kaldırın ve kullanıcının hesabını kendisi silmesini sağlayın.
-Bu mümkün değilse uygulamanın silme adımlarının aynısını veritabanında tek işlemle uygulayın. Önce hesabın kimliğini ve durumunu görün; komut bloğu `blocked` olmayan ya da bulunmayan hesapta hata verip hiçbir şey değiştirmez:
+Engelli bir kullanıcı oturum açamaz ve silme ucunu çağıramaz; yönetici de onun adına silemez. Uygulaması yüklüyse ve kendisi silmek isterse yönetici ekranından engeli kaldırabilirsiniz; bunu şart koşmayın.
+Diğer durumlarda uygulamanın silme adımlarının aynısını veritabanında tek işlemle uygulayın. Önce hesabın kimliğini ve durumunu görün; komut bloğu `blocked` olmayan ya da bulunmayan hesapta hata verip hiçbir şey değiştirmez:
 
 ```
 docker compose exec -T postgres psql -U servis servis_ilan -v ON_ERROR_STOP=1 <<'SQL'
@@ -665,7 +691,7 @@ COMMIT;
 SQL
 ```
 
-Diskteki görseller (`uploaded_files` kayıtları silindiği için kayıtsız kalır) en geç `Uploads:UnattachedMaxAgeHours` (2 saat) içinde dosya temizliğiyle silinir. Denetim kayıtlarında yalnızca kimlik kalır; yedeklerdeki kopya 30 gün içinde döner ("Yedekleme").
+Diskteki görseller (`uploaded_files` kayıtları silindiği için kayıtsız kalır) en geç `Uploads:UnattachedMaxAgeHours` (2 saat) içinde dosya temizliğiyle silinir. Denetim kayıtlarında yalnızca kimlik kalır; yedeklerdeki kopya en geç yaklaşık 32 günde silinir ("Yedekleme").
 Bu komutu yazılı bir talebe dayandırın ve işlemi kayıt altına alın (kim, ne zaman, hangi talep).
 
 ## Yayın öncesi (sunucu ve depo)
@@ -674,7 +700,7 @@ Canlıya (gerçek kullanıcıya) çıkmadan önce işaretleyin. Kökteki `README
 
 - [ ] **Güvenlik bildirim adresi (yer tutucu):** [`SECURITY.md`](../SECURITY.md) içindeki `guvenlik@example.com` bir YER TUTUCUDUR (destek e-postasındaki `destek@example.com` gibi): bu adreste posta kutusu yoktur, yazılanlar kimseye ulaşmaz. Alan adında kutu açılınca (ör. `guvenlik@serviscilerburada.com`) ya da GitHub "Private vulnerability reporting" (aşağıda) açılınca `SECURITY.md`'yi güncelleyin; çalışmayan bir adresi yayında bırakmayın.
 - [ ] **Sunucu sertleştirme** ("OVH VPS kurulumu", 3. adım): parola ve root girişi kapalı, `ufw limit 22/tcp`, fail2ban, otomatik güvenlik güncellemeleri; dışarıdan `nmap` ile yalnızca 22/80/443 doğrulandı.
-- [ ] **Yedek:** cron kuruldu, ilk yedek elle alındı, geri yükleme bir test sunucusunda denendi, yedek VPS dışına **şifreli** kopyalanıyor, günlük döndürme ve ölü adam izleme kuruldu ("Yedekleme").
+- [ ] **Yedek:** cron kuruldu, ilk yedek elle alındı, geri yükleme bir test sunucusunda denendi, yedek VPS dışına **şifreli** kopyalanıyor (önce bilgi sayfalarındaki yedek süresini güncelleyin), günlük döndürme ve ölü adam izleme kuruldu ("Yedekleme").
 - [ ] **Güncelleme düzeni:** ayda bir yama günü (imajlar + `apt upgrade`) takvime yazıldı ("Güncelleme, geri alma ve günlükler"); sunucuya yalnızca gözden geçirdiğiniz commit alınıyor (`git fetch` + `git diff` + `--ff-only`). İsterseniz sürümleri imzalı etiketle işaretleyip (`git tag -s`) sunucuda `git verify-tag` ile doğrulayın.
 - [ ] **GitHub depo ayarları** (aşağıdaki kontrol listesi).
 

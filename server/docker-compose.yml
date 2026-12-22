@@ -83,12 +83,16 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN:?API_DOMAIN .env içinde tanımlı olmalı}
       ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL .env içinde tanımlı olmalı}
+      # Bilgi sayfalarındaki iletişim bilgisi; biri boşsa sayfalar yayınlanmaz (Caddyfile).
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      DATA_CONTROLLER: ${DATA_CONTROLLER:-}
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy

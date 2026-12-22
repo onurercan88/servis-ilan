@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Destek | Servisçiler Burada</title>
+  <meta name="description" content="Servisçiler Burada uygulaması için destek ve iletişim.">
+  <link rel="stylesheet" href="/bilgi.css">
+</head>
+<body>
+<div class="sayfa">
+  <header class="ust">
+    <span class="ad">Servisçiler Burada</span>
+    <nav aria-label="Bilgi sayfaları">
+      <a href="/gizlilik">Gizlilik</a>
+      <a href="/hesap-silme">Hesap silme</a>
+      <a href="/destek" aria-current="page">Destek</a>
+    </nav>
+  </header>
+
+  {{/* data-ayar taşıyan süreler ayar dosyalarıyla karşılaştırılır (DeploymentFilesTests): ayar değişirse metin de değişmeli. */}}
+  <main>
+    <h1>Destek</h1>
+    <p>Servisçiler Burada; firmaların, araç sahiplerinin, şoförlerin ve hosteslerin servis taşımacılığı ilanı verdiği ücretsiz bir uygulamadır.</p>
+
+    <section class="kart">
+      <h2>Bize yazın</h2>
+      <p>Sorun, öneri ve şikâyetleriniz için: <a href="mailto:{{env "SUPPORT_EMAIL" | html}}?subject=Destek">{{env "SUPPORT_EMAIL" | html}}</a></p>
+      <p>Bir sorunu bildirirken telefonunuzun modelini ve ekranda gördüğünüz iletiyi yazın. SMS ile gelen doğrulama kodunu kimseyle paylaşmayın; biz de sormayız.</p>
+      <p>Uygulamanın işletmecisi: {{env "DATA_CONTROLLER" | html}}</p>
+    </section>
+
+    <h2>Sık sorulanlar</h2>
+
+    <h3>Doğrulama kodu gelmiyor</h3>
+    <p>Numaranızı kontrol edin ve birkaç dakika sonra yeniden isteyin. Güvenlik için kısa sürede istenebilecek kod sayısı sınırlıdır. Yine gelmezse bize yazın.</p>
+
+    <h3>İlanım neden görünmüyor?</h3>
+    <p>İlanınız yayımlanmadan önce incelenir. Durumunu <strong>Hesabım → İlanlarım</strong> ekranında görürsünüz; reddedildiyse nedeni de orada yazar. Onaylanan ilan <span data-ayar="sunucu:ilanSuresi">14 gün</span> yayında kalır, isterseniz yenilersiniz.</p>
+
+    <h3>Telefon numaramı kim görüyor?</h3>
+    <p>İlan verirken arama ya da WhatsApp iznini açtıysanız, giriş yapmış üyeler. İzni ilanı düzenleyerek kapatabilirsiniz; ilan yeniden incelenir ve onaylanana kadar yayında görünmez.</p>
+
+    <h3>Uygunsuz bir ilan ya da kişi gördüm</h3>
+    <p>İlan sayfasındaki <strong>Şikâyet Et</strong> düğmesiyle bildirin. Bir kişinin ilanlarını görmek istemiyorsanız onu engelleyebilirsiniz.</p>
+
+    <h3>Telefon numaram değişti</h3>
+    <p>Bir hesabın numarası değiştirilemez. Hesabınızı silip yeni numaranızla üye olabilirsiniz; ilanlarınız yeni hesaba geçmez. Eski hesabınıza giremiyorsanız <a href="/hesap-silme">e-postayla sildirebilirsiniz</a>.</p>
+
+    <h3>Hesabım engellendi</h3>
+    <p>Hesabınızın telefon numarasını yazarak bize ulaşın. Hesabınızı sildirmek isterseniz <a href="/hesap-silme">hesap silme sayfasındaki</a> yolu izleyin.</p>
+
+    <h3>Hesabımı nasıl silerim?</h3>
+    <p>Uygulamadan ya da e-postayla: <a href="/hesap-silme">hesap silme</a>.</p>
+  </main>
+
+  <footer><a href="/gizlilik">Gizlilik Politikası ve KVKK Aydınlatma Metni</a></footer>
+</div>
+</body>
+</html>

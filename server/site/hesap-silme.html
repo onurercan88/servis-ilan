@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hesap ve veri silme | Servisçiler Burada</title>
+  <meta name="description" content="Servisçiler Burada hesabınızı ve verilerinizi uygulamadan ya da e-postayla nasıl sildireceğiniz.">
+  <link rel="stylesheet" href="/bilgi.css">
+</head>
+<body>
+<div class="sayfa">
+  <header class="ust">
+    <span class="ad">Servisçiler Burada</span>
+    <nav aria-label="Bilgi sayfaları">
+      <a href="/gizlilik">Gizlilik</a>
+      <a href="/hesap-silme" aria-current="page">Hesap silme</a>
+      <a href="/destek">Destek</a>
+    </nav>
+  </header>
+
+  {{/* data-ayar taşıyan süreler ayar dosyalarıyla karşılaştırılır (DeploymentFilesTests): ayar değişirse metin de değişmeli. */}}
+  <main>
+    <h1>Servisçiler Burada hesabınızı silme</h1>
+    <p>Hesabınızı iki yoldan sildirebilirsiniz. İkisinde de hesabınız kapanır ve aşağıda sayılan kayıtlar dışındaki verileriniz kalıcı olarak silinir; geri alınamaz.</p>
+
+    <section class="kart">
+      <h2>Uygulamadan, hemen</h2>
+      <ol>
+        <li><strong>Hesabım</strong> sekmesini açın.</li>
+        <li><strong>Hesap ayarları</strong> satırına dokunun.</li>
+        <li>En alttaki <strong>Gizlilik</strong> bölümünde <strong>Hesabımı sil</strong> satırına dokunun.</li>
+        <li><strong>Kalıcı olarak sil</strong> düğmesiyle onaylayın.</li>
+      </ol>
+    </section>
+
+    <section class="kart">
+      <h2>Uygulama olmadan, e-postayla</h2>
+      <p>Uygulamayı kaldırdıysanız, giriş yapamıyorsanız ya da hesabınız engellendiyse bize yazın. E-postada hesabınızın telefon numarasını belirtin; kimlik belgesi göndermeyin.</p>
+      <p><a class="dugme" href="mailto:{{env "SUPPORT_EMAIL" | html}}?subject=Hesap%20silme%20talebi">Silme talebi gönder</a></p>
+      <p>Adres: <a href="mailto:{{env "SUPPORT_EMAIL" | html}}?subject=Hesap%20silme%20talebi">{{env "SUPPORT_EMAIL" | html}}</a></p>
+      <p>Başkası sizin hesabınızı sildirmesin diye önce o numarayı arayarak size ait olduğunu doğrularız. Numara artık sizde değilse bunu e-postada yazın; hesaptaki bilgilerden birkaçını sorarak doğrularız. Talebinizi bize ulaştığı günden başlayarak en geç 30 gün içinde sonuçlandırır, sonucu e-postayla bildiririz.</p>
+    </section>
+
+    <h2>Hemen silinenler</h2>
+    <ul>
+      <li>Telefon numaranız, adınız, il ve ilçeniz, firma, şoför, araç ya da hostes bilgileriniz</li>
+      <li>Fotoğrafınız ya da logonuz (e-postayla silmede birkaç saat içinde)</li>
+      <li>Bütün ilanlarınız ve o ilanlara gelen şikâyetler</li>
+      <li>Favorileriniz, arama alarmlarınız, engel kayıtlarınız ve bildirimleriniz</li>
+      <li>Bütün cihazlardaki oturumlarınız</li>
+    </ul>
+
+    <h2>Bir süre daha kalanlar</h2>
+    <p>Güvenlik, kötüye kullanımı önleme ve yasal yükümlülükler için şu kayıtlar kendi süreleri dolunca silinir:</p>
+    <ul>
+      <li><strong>Yedekler:</strong> silinen verileriniz yedek kopyalarda yaklaşık 1 ay (olağan durumda en çok <span data-ayar="yedek:veritabani">32 gün</span>) daha bulunur.</li>
+      <li><strong>Erişim kayıtları:</strong> IP adresi, zaman ve istenen adres, en çok yaklaşık <span data-ayar="caddy:roll_keep_for">366 gün</span>.</li>
+      <li><strong>İşlem kayıtları:</strong> adınız ve numaranız olmadan, yalnızca teknik hesap numarasıyla, <span data-ayar="Retention:AuditLogDays">365 gün</span>. Bir ilanınız reddedildiyse ya da kaldırıldıysa yetkilinin yazdığı gerekçe de bu kayıtta yer alır.</li>
+      <li><strong>SMS gönderim kaydı:</strong> numaranızın özeti ve IP adresi, <span data-ayar="Abuse:Sms:LogRetentionDays">7 gün</span>.</li>
+      <li><strong>Kötüye kullanım sayaçları:</strong> numaranızın özeti ya da IP adresi, yaklaşık 1 gün.</li>
+      <li><strong>Başka üyelere giden bildirimler:</strong> arama alarmı kuran üyelere gönderilmiş bildirimlerde ilanınızın başlığı, yaklaşık <span data-ayar="Notifications:RetentionDays">120 gün</span>.</li>
+      <li><strong>Şikâyet izi:</strong> bir ilanı şikâyet ettiyseniz numaranızın özeti, yaklaşık 31 gün.</li>
+      <li><strong>Teknik hata günlükleri:</strong> IP adresi, seyrek olarak telefon numarası içerebilir. Süreyle değil boyutla sınırlıdır; dolunca en eskisi silinir.</li>
+      <li><strong>Silme yazışması:</strong> silmeyi e-postayla istediyseniz talebiniz ve yanıtımız, en çok 1 yıl.</li>
+    </ul>
+
+    <p>SMS sağlayıcımız, size gönderdiği SMS’lerin kaydını kendi yasal süreleri boyunca saklayabilir.</p>
+
+    <h2>Kimliğinizden ayrılarak kalanlar</h2>
+    <p>Bu kayıtlarda adınız, telefon numaranız ve fotoğrafınız yoktur:</p>
+    <ul>
+      <li>Hesabınızın boş kaydı: teknik hesap numarası, hesap türü, üyelik ve silinme zamanı. Süre sınırı olmadan saklanır.</li>
+      <li>Başka ilanlar için gönderdiğiniz şikâyetlerin nedeni ve tarihi, ilgili ilan durdukça. Yazdığınız not, şikâyet kapandıktan (kapanmadıysa açıldıktan) <span data-ayar="Retention:ReportNoteDays">90 gün</span> sonra silinir.</li>
+    </ul>
+
+    <h2>Hesabı silmeden veri silme</h2>
+    <p>Tek bir ilanı <strong>Hesabım → İlanlarım</strong> ekranından, fotoğrafınızı ya da logonuzu profilinizi düzenleyerek silebilirsiniz.</p>
+
+    <h2>Yeniden üye olma</h2>
+    <p>Aynı numarayla istediğiniz zaman yeniden üye olabilirsiniz. Bu yeni bir hesaptır; eski ilanlarınız ve bilgileriniz geri gelmez.</p>
+  </main>
+
+  <footer>Veri işlemenin tamamı için <a href="/gizlilik">Gizlilik Politikası ve KVKK Aydınlatma Metni</a></footer>
+</div>
+</body>
+</html>
