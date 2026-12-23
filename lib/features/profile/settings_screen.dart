@@ -125,20 +125,6 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.xs,
-              AppSpacing.sm,
-              AppSpacing.xs,
-              0,
-            ),
-            child: Text(
-              'Anlık bildirimler ilerideki sürümde açılacak.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
           if (signedIn) ...[
             const FieldLabel('Haber verilecek aramalar'),
             const _SavedSearches(),
