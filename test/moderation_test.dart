@@ -162,7 +162,7 @@ void main() {
       expect(admin.user.phone, _admin);
       expect(admin.user.staffRole, StaffRole.admin);
       expect(admin.user.role, UserRole.company);
-      expect(admin.company!.name, 'Servisçiler Burada Yönetimi');
+      expect(admin.company!.name, 'Servisciler Burada Yönetimi');
       expect(db.accounts['u-moderator']!.user.staffRole, StaffRole.moderator);
       expect(db.accountByPhone(_moderator)!.user.role, UserRole.hostess);
 

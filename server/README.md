@@ -1,4 +1,4 @@
-# Servisçiler Burada sunucusu
+# Servisciler Burada sunucusu
 
 .NET 10, ASP.NET Core, EF Core 10 + PostgreSQL 17. Mimari ve kurallar için `ARCHITECTURE.md`; mobil uygulama sözleşmesi kökteki `README.md`.
 
@@ -54,7 +54,7 @@ varolan hesapları değiştirmez, onaylı ilanların tarihini "şimdi"ye göre i
 
 | Telefon | Rol |
 | --- | --- |
-| 5000000000 | Yönetici ("Servisçiler Burada Yönetimi"); `Admin:Phones` ile eşleşmelidir |
+| 5000000000 | Yönetici ("Servisciler Burada Yönetimi"); `Admin:Phones` ile eşleşmelidir |
 | 5000000001 | Firma |
 | 5000000002 | Şoför |
 | 5000000003 | Hostes |

@@ -64,7 +64,7 @@ public class DemoSeedTests(DemoApiFactory factory) : IClassFixture<DemoApiFactor
     [InlineData("5000000001", "company", "none", "Yıldız Turizm Taşımacılık")]
     [InlineData("5000000002", "driver", "none", null)]
     [InlineData("5000000003", "hostess", "none", null)]
-    [InlineData("5000000000", "company", "admin", "Servisçiler Burada Yönetimi")]
+    [InlineData("5000000000", "company", "admin", "Servisciler Burada Yönetimi")]
     [InlineData("5000000004", "hostess", "moderator", null)]
     public async Task Demo_phones_log_in_with_the_fixed_code_and_have_the_mock_roles(string phone, string role, string staffRole, string? companyName)
     {

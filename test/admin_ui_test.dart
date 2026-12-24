@@ -209,7 +209,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await _openAccount(tester);
-        expect(find.text('Servisçiler Burada Yönetimi'), findsOneWidget);
+        expect(find.text('Servisciler Burada Yönetimi'), findsOneWidget);
         expect(find.text('Yönetim'), findsOneWidget);
         expect(find.text('İlan onayları'), findsOneWidget);
         expect(find.text('Moderatörler'), findsOneWidget);
@@ -752,7 +752,7 @@ void main() {
 
       // Adla ara: yönetici "Yönetici" etiketiyle gelir, yetki verilemez.
       await search('yönetici');
-      expect(find.text('Servisçiler Burada Yönetimi'), findsOneWidget);
+      expect(find.text('Servisciler Burada Yönetimi'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Yetki ver'), findsNothing);
 
       // Bulunamayan arama.

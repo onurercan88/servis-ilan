@@ -1,4 +1,4 @@
-# Servisçiler Burada API: PostgreSQL + API + Caddy (otomatik TLS). Tek VPS, tek API örneği.
+# Servisciler Burada API: PostgreSQL + API + Caddy (otomatik TLS). Tek VPS, tek API örneği.
 #
 #   cp .env.example .env && nano .env     # tüm DEGISTIR satırlarını ve ADMIN_PHONE'u doldurun
 #   docker compose up -d --build

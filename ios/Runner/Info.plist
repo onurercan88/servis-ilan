@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Servisçiler</string>
+	<string>Servisciler</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>tr</string>

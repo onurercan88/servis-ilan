@@ -204,7 +204,7 @@ Future<Session> _staff(String phone, StaffRole role) async {
       firmaRequest(
         phone,
         fullName: 'Yönetici',
-        companyName: 'Servisçiler Burada Yönetimi',
+        companyName: 'Servisciler Burada Yönetimi',
       ),
     );
   }

@@ -354,7 +354,7 @@ public sealed class DemoSeeder(AppDbContext db, INotificationService notificatio
     [
         // Yönetici firma türündedir (mock'ta da öyle); yetkisi yapılandırmadan (Admin:Phones) değil burada da yazılır.
         new("u-admin", AdminPhone, UserRole.Company, "Yönetici", "İstanbul", "Şişli", 120,
-            CompanyName: "Servisçiler Burada Yönetimi", Staff: StaffRole.Admin),
+            CompanyName: "Servisciler Burada Yönetimi", Staff: StaffRole.Admin),
         new("u-company", CompanyPhone, UserRole.Company, "Mehmet Yıldız", "İstanbul", "Ümraniye", 90, CompanyName: "Yıldız Turizm Taşımacılık"),
         new("u-bogaz", "5000000011", UserRole.Company, "Selin Acar", "İstanbul", "Şişli", 90, CompanyName: "Boğaz Servis"),
         new("u-ege", "5000000012", UserRole.Company, "Burak Öz", "İzmir", "Bornova", 90, CompanyName: "Ege Personel Taşımacılığı"),
