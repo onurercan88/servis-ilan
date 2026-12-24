@@ -450,7 +450,7 @@ API sınıfları şu sözleşmeyi bekler (sahte bir ağ bağdaştırıcısıyla 
 - API modunda oturum anahtarı ve hesabın son kopyası güvenli depoda tutulur; çıkışta, hesap silmede ve `401` yanıtında silinir (çıkışta anahtar sunucuda da iptal edilir). iOS Anahtar Zinciri uygulama silinince boşalmadığı için yeni kurulumun ilk açılışında da silinir.
 - Aydınlatma metni için onay istenmez; üyelik ve giriş ekranında numara gönderilmeden önce bağlantısı görünür. Üyelik formundaki kutu yalnızca kullanım koşullarını kabul eder. Hesap uygulama içinden silinebilir.
 - Aydınlatma metni tek yerdedir: sunucudaki `/gizlilik` sayfası (`server/site`). Uygulama adresi `API_BASE_URL`'den türetip sayfayı uygulama içi tarayıcıda açar; sayfa yayında değilse ya da örnek veriyle çalışıyorsa bunu söyler (`lib/shared/info_page.dart`).
-- Kullanım koşulları (`lib/features/auth/terms_screen.dart`) **taslaktır**; hukukçu onaylamadan taslak uyarısı kaldırılmaz.
+- Kullanım koşullarını (`lib/features/auth/terms_screen.dart`) hukukçu onayladı (24 Aralık 2026); taslak uyarısı kaldırıldı. Metin değişirse yeni hâli de hukukçuya gösterilir.
 
 ## SMS sağlayıcı seçimi
 
@@ -542,7 +542,7 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [x] `POST /api/files`: anahtarsız yükleme sınırlarla kabul ediliyor, hiçbir kayda bağlanmayan dosyalar temizleniyor
 - [ ] İlk yönetici: arayüzden yönetici yetkisi verilemez; sunucu kurulumunda `Admin:Phones` ayarına gerçek numara yazılmalı. Demo yöneticisi (0500 000 00 00) gerçek sunucuda bulunmamalıdır
 - [ ] Onay kuyruğunun işleyişi: kim ve ne kadar sürede karar verecek. Yeni ilan gelince yetkiliye bildirim (push) gitmez; kuyruğa yalnızca uygulamadan bakılır
-- [ ] KVKK aydınlatma metni ve kullanım koşulları: ikisi de yazıldı, hukukçu onayı bekliyor. Onaydan sonra `terms_screen.dart` içindeki taslak uyarısı kaldırılır
+- [x] KVKK aydınlatma metni ve kullanım koşulları: ikisi de yazıldı, hukukçu onayladı (24 Aralık 2026)
 - [ ] Destek e-postası: kutu açılınca sunucuda `SUPPORT_EMAIL` doldurulur. Uygulama o zamana dek ve varsayılan olarak web destek sayfasını açar; doğrudan e-posta düğmesi istenirse derlemeye `--dart-define=SUPPORT_EMAIL=...` eklenir
 - [ ] Güvenlik bildirim adresi (`SECURITY.md` içindeki `guvenlik@example.com` yer tutucudur; kutu açılınca ya da GitHub "Private vulnerability reporting" etkinleşince güncellenir). Sunucu sertleştirme, yedek ve GitHub depo ayarları maddeleri: [server/README.md](server/README.md#yayın-öncesi-sunucu-ve-depo)
 - [x] Uygulama kimliği ve görünen ad: iOS ve Android `com.serviscilerburada.app`, ad "Servisciler Burada" (ana ekran etiketi "Servisciler"). Kimlik bir kez mağazaya yüklenince değiştirilemez; yayınlamadan önce son kez onaylayın. Açılış ekranı ayrıca düşünülmedi

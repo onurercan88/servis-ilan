@@ -140,7 +140,7 @@ void main() {
     );
     await tapOn(tester, find.text('Kullanım Koşulları'));
     expect(find.byType(TermsScreen), findsOneWidget);
-    expect(find.textContaining('Bu metin taslaktır'), findsOneWidget);
+    expect(find.textContaining('taslak'), findsNothing);
   });
 
   testWidgets('destek: adres yoksa web sayfası, varsa e-posta', (tester) async {

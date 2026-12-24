@@ -2,11 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_theme.dart';
-import '../../shared/widgets/common.dart';
 
-/// Kullanım koşulları TASLAĞI. Bir hukukçu onaylamadan taslak uyarısını
-/// kaldırmayın. Kişisel verilerle ilgili metin burada değil, sunucudaki
-/// `/gizlilik` sayfasındadır (bkz. `InfoPage.privacy`).
+/// Kullanım koşulları. Metni hukukçu onayladı (24 Aralık 2026); değişiklikleri
+/// de hukukçuya gösterin. Kişisel verilerle ilgili metin burada değil,
+/// sunucudaki `/gizlilik` sayfasındadır (bkz. `InfoPage.privacy`).
 class TermsScreen extends StatelessWidget {
   const TermsScreen({super.key});
 
@@ -118,11 +117,7 @@ class TermsScreen extends StatelessWidget {
             AppSpacing.xxl,
           ),
           children: [
-            const InfoBanner(
-              text: 'Bu metin taslaktır; yayın öncesinde güncellenecektir.',
-            ),
             for (final (title, body) in _sections) ...[
-              const SizedBox(height: AppSpacing.lg),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.xl),
@@ -136,6 +131,7 @@ class TermsScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: AppSpacing.lg),
             ],
           ],
         ),
