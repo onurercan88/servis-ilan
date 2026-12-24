@@ -541,7 +541,7 @@ void seedModerationDemo(MockDatabase db) {
       ),
       company: const Company(
         id: 'c-$demoAdminId',
-        name: 'Servisçiler Burada Yönetimi',
+        name: 'Servisciler Burada Yönetimi',
         contactName: 'Yönetici',
         province: 'İstanbul',
         district: 'Şişli',

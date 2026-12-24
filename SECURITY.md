@@ -1,6 +1,6 @@
 # Güvenlik politikası
 
-Servisçiler Burada'da bir güvenlik açığı bulduysanız lütfen **herkese açık bir issue, pull request ya da tartışma açmayın**: depo herkese açıktır ve açığı düzeltmeden önce başkalarının da görmesine yol açar. Aşağıdaki yoldan özel olarak bildirin.
+Servisciler Burada'da bir güvenlik açığı bulduysanız lütfen **herkese açık bir issue, pull request ya da tartışma açmayın**: depo herkese açıktır ve açığı düzeltmeden önce başkalarının da görmesine yol açar. Aşağıdaki yoldan özel olarak bildirin.
 
 ## Nasıl bildirirsiniz
 

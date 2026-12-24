@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# Servisçiler Burada API imajı (çok aşamalı). Bağlam klasörü server/ olmalıdır:
+# Servisciler Burada API imajı (çok aşamalı). Bağlam klasörü server/ olmalıdır:
 #   docker build -t servis-ilan-api server
 # Derleme CI'da (.github/workflows/server.yml, "docker" işi) ve VPS'te docker compose ile yapılır.
 

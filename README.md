@@ -1,8 +1,8 @@
-# Servisçiler Burada
+# Servisciler Burada
 
 Servis taşımacılığı sektörü için ilan platformu. Firmalar, araç sahipleri, şoförler ve hostesler ilan verir, arar ve birbirine ulaşır. Flutter ile yazıldı; önce iOS düşünüldü, Android uyumu korundu.
 
-**Ad ve alan adı:** Uygulamanın adı **Servisçiler Burada**, alan adı `serviscilerburada.com` (sizin; şimdilik sunucusu yok). Telefonun ana ekranında simgenin altına sığması için kısa etiket **Servisçiler** kullanılır; uygulama içinde ve mağaza adında tam ad geçer. Uygulama kimliği iOS ve Android'de `com.serviscilerburada.app` olarak ayarlıdır. Dart paket adı (`servis_ilan`), `ServisIlanApp` sınıfı ve GitHub deposu adı (`servis-ilan`) iç ad olarak bilerek korundu: kullanıcıya görünmezler, değiştirmek yüzlerce içe aktarma satırını bozma riski taşır.
+**Ad ve alan adı:** Uygulamanın adı **Servisciler Burada**, alan adı `serviscilerburada.com` (sizin; şimdilik sunucusu yok). Telefonun ana ekranında simgenin altına sığması için kısa etiket **Servisciler** kullanılır; uygulama içinde ve mağaza adında tam ad geçer. Uygulama kimliği iOS ve Android'de `com.serviscilerburada.app` olarak ayarlıdır. Dart paket adı (`servis_ilan`), `ServisIlanApp` sınıfı ve GitHub deposu adı (`servis-ilan`) iç ad olarak bilerek korundu: kullanıcıya görünmezler, değiştirmek yüzlerce içe aktarma satırını bozma riski taşır.
 
 Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: veriler cihazda saklanır, SMS gönderilmez. Sunucu `server/` klasöründe yazıldı ve yerelde denendi; henüz hiçbir yerde yayında değil ve gerçek SMS bağlanmadı ([Sunucu](#sunucu)).
 
@@ -13,7 +13,7 @@ Uygulama varsayılan olarak **sahte (mock) veriyle** çalışan bir MVP'dir: ver
 | `flutter analyze` | Sorun yok |
 | `flutter test` | 523 test geçti (55 sözleşme testi sunucu adresi verilmeden atlanır) |
 | Web derlemesi | Son kodla (yeni tasarım ve inceleme düzeltmeleri dahil) derlendi; 390×844 ölçüsünde ana sayfa, arama ve filtre sayfası gözle incelendi (12 Aralık 2026, [Tasarım](#tasarım)). Alan, çip, rozet ve kart yerleşimi ayrıca gerçek Nunito ile çizilen görüntülerde açık ve koyu temada incelendi |
-| Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada". Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi, testle korundu ve düzeltmeli kodla alınan simülatör ve emülatör görüntülerinde (filtre sayfası ×2, red sebebi sayfası ×2) doğrulandı. Gerçek cihazda denenmedi |
+| Yumuşak tasarım (Nunito) | Renk karşıtlığı ve taşma (yazı ×1 ve ×2, açık ve koyu tema) widget testleriyle denendi. iOS simülatörü ve Android emülatöründen alınan 81'er ekran görüntüsü (yeni kodla, 12 Aralık 2026) gözle incelendi: Nunito iki platformda da doğru ağırlıkla çiziliyor, uygulama adı her yerde "Servisçiler Burada" (o günkü yazımıyla). Büyük yazıda (×2) çıkan iki kusur (çipler birbirine yapışıyor, filtre sayfasındaki "ilanı göster" düğmesinin etiketi iki satıra bölünüp hapın ucuna taşıyor) giderildi, testle korundu ve düzeltmeli kodla alınan simülatör ve emülatör görüntülerinde (filtre sayfası ×2, red sebebi sayfası ×2) doğrulandı. Gerçek cihazda denenmedi |
 | iOS derlemesi (cihaz için imzasız ve simülatör) | Başarılı ([GitHub Actions](#ios-doğrulaması-github-actions), 13 Aralık 2026, arama alarmı değişiklikleriyle) |
 | iOS simülatöründe açılış | Uygulama açıldı ve 30 saniye sonra hâlâ çalışıyordu (13 Aralık 2026). Karşılama ekranının görüntüsüne en son daha eski kodla bakıldı |
 | iOS'ta ekran akışları | Akış testleri simülatörde geçti (13 Aralık 2026), [onay akışı](#onay-akışı) akışları ve arama alarmı dahil; 84 ekran görüntüsü alındı. Alarm ekranlarına 13 Aralık'ta bakıldı; tüm görüntüler en son 12 Aralık'ta incelendi |
@@ -185,7 +185,7 @@ SMS gönderilmez. Doğrulama kodu her zaman **123456**'dır.
 | Firma | 0500 000 00 01 |
 | Şoför / araç sahibi | 0500 000 00 02 |
 | Hostes | 0500 000 00 03 |
-| Yönetici (admin; firma hesabı "Servisçiler Burada Yönetimi") | 0500 000 00 00 |
+| Yönetici (admin; firma hesabı "Servisciler Burada Yönetimi") | 0500 000 00 00 |
 | Moderatör (hostes hesabı "Zeynep Aksoy") | 0500 000 00 04 |
 
 Giriş ekranındaki demo düğmeleri numarayı doldurur. Demo veride onay bekleyen 3 ilan ve sahibine sebebiyle bildirilmiş 1 onaylanmayan ilan (Şoför demo) vardır; ilk açılışta yönetici hesabıyla girip **Hesabım > Yönetim** bölümünden deneyebilirsiniz. Yeni bir numarayla üye de olabilirsiniz; giriş yapmadan ilanlara göz atmak da mümkündür.
@@ -473,7 +473,7 @@ Kendi SIM kartı ya da GSM modem ile SMS ağ geçidi kurmak **önerilmez**: 5809
 **Karar verirken bilinmesi gerekenler**
 
 - **Başlık (gönderici adı) zorunludur.** 1 Nisan 2026'dan itibaren BTK kuralları (2025/DK-YED/399) SMS sistemine girişte güvenli e-imza ve abonelik başvurusunun KEP üzerinden alınmasını gerektirir. Yerel sağlayıcıda başlık onayı 1-3 iş günü sürer; kayıtsız alfanümerik başlıklar yabancı rotalarda bloklanıyor (Twilio: [Türkiye rehberi](https://www.twilio.com/en-us/guidelines/tr/sms), 18 Kasım 2026'dan itibaren).
-- **Şahıs mı şirket mi:** İletimerkezi şahsa kendi ad-soyadıyla başlık verir (kimlik, e-Devlet yerleşim belgesi, KEP, e-Devlet BTK e-Kayıt onayı). "Servisçiler Burada" gibi bir marka adı için büyük olasılıkla şirket ya da tescilli marka gerekir. Önce **KEP adresi** ve e-Devlet doğrulaması hazırlanmalı; başlık onayı en uzun adımdır.
+- **Şahıs mı şirket mi:** İletimerkezi şahsa kendi ad-soyadıyla başlık verir (kimlik, e-Devlet yerleşim belgesi, KEP, e-Devlet BTK e-Kayıt onayı). "Servisciler Burada" gibi bir marka adı için büyük olasılıkla şirket ya da tescilli marka gerekir. Önce **KEP adresi** ve e-Devlet doğrulaması hazırlanmalı; başlık onayı en uzun adımdır.
 - **SMS metni:** Link koymayın (yabancı rotalarda 1 Nisan 2026'dan beri linkli SMS engellenebiliyor). Kısa tutun; Netgsm OTP kanalı için Türkçe karaktersiz (ş, ğ, ı yok) yazın. iOS'un alan adına bağlı otomatik doldurma biçimi (`@alanadi.com #123456`) bu filtreye takılabilir; seçilen sağlayıcıyla gerçek cihazda ve üç operatörde denenmeli. Uygulamadaki kod alanı iOS'ta zaten `oneTimeCode` ile otomatik doldurmaya hazırdır.
 - **BTK kararının OTP trafiğini kapsayıp kapsamadığı** metinden anlaşılmıyor; sağlayıcıdan "OTP trafiği 1 Nisan 2026 kurallarından etkilenmiyor" diye yazılı teyit alın.
 - **KVKK:** Doğrulama SMS'i kişisel veri işlemesidir (KVKK Kurulu 2025/1072); ticari ileti izni aynı SMS ile alınamaz. Uygulama, numara gönderilmeden önce aydınlatma metninin bağlantısını gösterir.
@@ -545,7 +545,7 @@ Uygulamadaki sahte doğrulama kodu (123456) gerçek SMS ile değiştirilecek. S�
 - [ ] KVKK aydınlatma metni ve kullanım koşulları: ikisi de yazıldı, hukukçu onayı bekliyor. Onaydan sonra `terms_screen.dart` içindeki taslak uyarısı kaldırılır
 - [ ] Destek e-postası: kutu açılınca sunucuda `SUPPORT_EMAIL` doldurulur. Uygulama o zamana dek ve varsayılan olarak web destek sayfasını açar; doğrudan e-posta düğmesi istenirse derlemeye `--dart-define=SUPPORT_EMAIL=...` eklenir
 - [ ] Güvenlik bildirim adresi (`SECURITY.md` içindeki `guvenlik@example.com` yer tutucudur; kutu açılınca ya da GitHub "Private vulnerability reporting" etkinleşince güncellenir). Sunucu sertleştirme, yedek ve GitHub depo ayarları maddeleri: [server/README.md](server/README.md#yayın-öncesi-sunucu-ve-depo)
-- [x] Uygulama kimliği ve görünen ad: iOS ve Android `com.serviscilerburada.app`, ad "Servisçiler Burada" (ana ekran etiketi "Servisçiler"). Kimlik bir kez mağazaya yüklenince değiştirilemez; yayınlamadan önce son kez onaylayın. Açılış ekranı ayrıca düşünülmedi
+- [x] Uygulama kimliği ve görünen ad: iOS ve Android `com.serviscilerburada.app`, ad "Servisciler Burada" (ana ekran etiketi "Servisciler"). Kimlik bir kez mağazaya yüklenince değiştirilemez; yayınlamadan önce son kez onaylayın. Açılış ekranı ayrıca düşünülmedi
 - [ ] `serviscilerburada.com` için sunucu: API (`api.serviscilerburada.com` gibi), destek e-postası kutusu. API sunucusu kuruldu (18 Aralık 2026). Mağazaların istediği gizlilik, hesap silme ve destek sayfaları hazır; metinler onaylanıp iletişim bilgisi girilince yayına çıkar ([server/README.md](server/README.md#bilgi-sayfaları-gizlilik-hesap-silme-destek))
 - [ ] Marka simgesi: şu anki simge (iOS, Android ve web) kodla çizilmiş sade bir servis minibüsü; kurumsal bir kimlik varsa tasarımcıdan alınmalı
 - [ ] Gerçek SMS: Verimor onayı, sunucuda kod üretme ve gönderme, App Store inceleme hesabı için sabit kod; sahte kod (123456) kaldırılmadan mağazaya çıkılmaz ([Sonraki işler](#sonraki-işler-plan), [SMS sağlayıcı seçimi](#sms-sağlayıcı-seçimi))

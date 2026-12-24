@@ -811,7 +811,7 @@ void main() {
       ),
       home: Scaffold(
         appBar: AppBar(
-          title: const Text('Servisçiler Burada: personel servisi ilanları'),
+          title: const Text('Servisciler Burada: personel servisi ilanları'),
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: 0,

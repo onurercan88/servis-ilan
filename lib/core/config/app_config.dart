@@ -28,7 +28,7 @@ class AppConfig {
   /// Yükleniyor durumlarının görülebilmesi için sahte ağ gecikmesi.
   final Duration mockLatency;
 
-  static const appName = 'Servisçiler Burada';
+  static const appName = 'Servisciler Burada';
 
   /// Yalnızca mock modda geçerli doğrulama kodu.
   static const mockOtp = '123456';

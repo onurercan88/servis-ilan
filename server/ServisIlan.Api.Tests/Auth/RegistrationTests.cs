@@ -373,7 +373,7 @@ public class SingleWordNameTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         // Dart sözleşme testi yönetici hesabını fullName: 'Yönetici' ile açar.
         var phone = TestData.NewPhone();
-        var (_, account) = await factory.RegisterOkAsync(phone, (p, c) => AuthTestHelpers.CompanyBody(p, c, fullName: "Yönetici", companyName: "Servisçiler Burada Yönetimi"));
+        var (_, account) = await factory.RegisterOkAsync(phone, (p, c) => AuthTestHelpers.CompanyBody(p, c, fullName: "Yönetici", companyName: "Servisciler Burada Yönetimi"));
 
         Assert.Equal("Yönetici", account.GetProperty("user").GetProperty("fullName").GetString());
         Assert.Equal("Yönetici", account.GetProperty("company").GetProperty("contactName").GetString());
